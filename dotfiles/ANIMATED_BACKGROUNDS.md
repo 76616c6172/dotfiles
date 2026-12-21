@@ -1,42 +1,39 @@
 # Animated Backgrounds
 
-This repo uses `omarchy-subtle-bg` to run low-resource animated wallpapers without breaking Omarchy's normal static wallpaper flow.
+Omarchy's wallpaper engine (OWE) plays the [bundled Rubin Ascension v28 video](wallpaper-assets/rubin-ascension.mp4) directly. The silent H.264 MP4 is a 40.3 MiB encode of the complete original GIF: **1440×900, 25 fps, 2,800 frames, 112 seconds**. No WebP, portrait texture, Chromium, login command or `awww` overlay is needed.
 
-Rubin Ascension (v28):
+## Installation
 
-- Source: `28-varied-drift-rubin-ascension.html` and `wallpaper-assets/`
-- Renderer: `../bin/omarchy-subtle-bg-rubin.py` (uv, Chromium, ffmpeg)
-- Generated cache: `~/.cache/omarchy-subtle-bg/starfield/rubin-ascension/`
-- Backend: `awww` animated GIF support
-
-`./setup --public` and `./setup` render the current wallpaper at 25 FPS for 112 seconds. Use `--skip-wallpaper` to skip generation. Neither the original artwork nor the multi-GB render goes into Git. On first generation the [texture builder](wallpaper-assets/README.md#source-and-rebuild) downloads the original WebP and checks its SHA-256 before decoding.
-
-**HTTP 403 or offline?** From the checkout, run `git pull --ff-only` and retry just the wallpaper below. If the image host is still unavailable, transfer the original `rick-rubin-source.webp` privately from the working machine into `dotfiles/wallpaper-assets/` and retry. The builder verifies the same checksum for a local file and skips the image download. The source and generated texture are Git-ignored.
-
-The first render can take tens of minutes. Reruns reuse the cache for the same resolution and source files. Login never downloads or renders. To retry just this step after setup (requires `chromium`, `uv`, `ffmpeg` and `awww`):
+A normal clone includes the video. Both `./setup --public` and `./setup` select it unless you pass `--skip-wallpaper`. To apply just the wallpaper from an updated checkout:
 
 ```bash
-omarchy-subtle-bg generate-rubin-ascension 25 && omarchy-subtle-bg start-rubin-ascension 25
+./install/wallpaper.sh
 ```
 
-Hyprland starts it from `hypr/autostart.lua`:
+The [installer](../install/wallpaper.sh) checks the [SHA-256](wallpaper-assets/rubin-ascension.sha256) before copying the video to `~/.config/omarchy/backgrounds/nox-oscura/`. It reuses an existing verified MP4, including the larger original encode, and never overwrites a conflicting file. An older, verified MP4 or GIF transfer can still be imported if the bundled copy is missing. OWE transcodes GIFs at 20 fps by default, so prefer the MP4.
 
-```lua
-o.launch_on_start("omarchy-subtle-bg start-rubin-ascension 25")
+To verify the bundled file independently (the other two hashes describe optional local originals):
+
+```bash
+(cd dotfiles/wallpaper-assets && sha256sum --check --ignore-missing rubin-ascension.sha256)
 ```
 
-Omarchy compatibility is preserved: if a normal wallpaper is selected with `omarchy theme bg set ...` or `omarchy theme bg next`, the helper detects that the background changed and exits, re-enabling Omarchy's static background plugin.
+## Playback
 
-### Omarchy 4 / Quattro note
+Omarchy remembers the selection at login. Normal background switching, hardware decoding and pause policy are handled by Omarchy and its stock `owed.service`.
 
-Omarchy's shell now owns an opaque `omarchy-background` layer. That layer sits above `awww` and hides animated GIFs. `omarchy-subtle-bg` therefore:
+```bash
+omarchy theme bg set ~/.config/omarchy/backgrounds/nox-oscura/rubin-ascension.mp4
+owe status          # selected source and pause reason
+owe render-status   # decoder, time position and frames presented
+omarchy theme bg next
+```
 
-1. Disables the `omarchy.background` shell plugin while the animation runs
-2. Points `~/.local/state/omarchy/current/background` at a small first-frame JPEG preview (so transparent-bar color sampling does not decode the multi-GB GIF)
-3. Still feeds the full animated GIF to `awww`
-4. Re-enables `omarchy.background` on stop or when Omarchy switches wallpapers
+For a different file, use `omarchy theme bg set /path/to/video.mp4` directly. To rebuild the scene manually, see [optional GIF export](wallpaper-assets/rubin-ascension.md#optional-gif-export).
 
-## Available sampled wallpapers
+## Older wallpaper experiments
+
+The remaining examples are optional. Their legacy `start-*` commands use `awww`/`swww` and temporarily disable the shell background plugin. Use `omarchy-subtle-bg stop` to leave those experiments. They are not part of normal setup or login.
 
 ### Layered drift
 
@@ -62,12 +59,6 @@ OMARCHY_SUBTLE_BG_VARIED_RENDER_SCALE=1 omarchy-subtle-bg generate-varied-drift 
 
 # Sharper/smoother tiny stars, slower generation and larger cache file
 OMARCHY_SUBTLE_BG_VARIED_RENDER_SCALE=2 omarchy-subtle-bg generate-varied-drift 30 12
-```
-
-To make it the startup background, change `hypr/autostart.lua` to:
-
-```conf
-o.launch_on_start("omarchy-subtle-bg start-varied-drift 30 12")
 ```
 
 ### Dense varied drift
@@ -96,12 +87,6 @@ The same `OMARCHY_SUBTLE_BG_VARIED_RENDER_SCALE` supersampling knob applies:
 OMARCHY_SUBTLE_BG_VARIED_RENDER_SCALE=2 omarchy-subtle-bg generate-varied-drift-deep 30 36
 ```
 
-To make it the startup background, change `hypr/autostart.lua` to:
-
-```conf
-o.launch_on_start("omarchy-subtle-bg start-varied-drift-deep 30 36")
-```
-
 ### Arcane deep core drift
 
 Sampled from `19-varied-drift-deep-arcane.html` (which builds on `18-varied-drift-deep-magnificent.html`). On top of the deep core visual it adds: a second counter-orbiting dust ring on an opposite tilt, a third outer constellation ring with clearly readable magic-circle line geometry, animated nebula complexes (drift/churn/breathe, rendered per-frame on a low-res additive layer), a slowly swaying ring of 24 procedural runes that each tumble subtly in 3D (yaw/pitch/roll + perspective), a full spellcast sequence once per loop (runes ignite one after another around the ring, hold fully lit, then release a thin bright shockwave ring — with a crisp rim, core flash and trailing echo — that calmly crosses the whole screen and exits past the viewport), occasional warp-star bursts (accelerating light-streaks flying outward from the core; tight cones, all-around scatters and lone strays), arcane stardust sparkles, two wandering planet-motes, and a deep indigo vignette baked into the base.
@@ -123,12 +108,6 @@ Generation renders 2400 frames plus a per-frame warp remap, so expect it to take
 OMARCHY_SUBTLE_BG_VARIED_RENDER_SCALE=2 omarchy-subtle-bg generate-varied-drift-deep-arcane 50 48
 ```
 
-To make it the startup background, change `hypr/autostart.lua` to:
-
-```conf
-o.launch_on_start("omarchy-subtle-bg start-varied-drift-deep-arcane 50 48")
-```
-
 ### Arcane fabric drift
 
 Sampled from `21-varied-drift-deep-fabric.html` (builds on `20-varied-drift-deep-fabric.html` / the rendered arcane background above). It keeps the v19 extraplanar/arcane system and the v20 fabric composition: the innermost 6-star constellation keeps only its nodes (no connecting lines), the rune ritual fully vanishes before shockwave release and stays absent until the wave is done, then rebuilds the inactive rune ring sequentially, and the warped scene gets more subtle full-screen structure via faint cosmic-web filaments plus distant-galaxy smudges. v21 only retunes the spellcast shockwave — hairline rim, whisper soft-glow, tiny core flash — so the cast still reads without washing the screen. The magic circle remains unwarped; the shockwave and fabric layer are warped with the scene.
@@ -144,12 +123,6 @@ The same supersampling knob applies:
 
 ```bash
 OMARCHY_SUBTLE_BG_VARIED_RENDER_SCALE=2 omarchy-subtle-bg generate-varied-drift-deep-fabric 50 48
-```
-
-To make the unscrimmed fabric the startup background, change `hypr/autostart.lua` to:
-
-```lua
-o.launch_on_start("omarchy-subtle-bg start-varied-drift-deep-fabric 50 48")
 ```
 
 Version-number aliases are also available for compatibility. Both `20` and `21`
@@ -177,7 +150,6 @@ omarchy-subtle-bg start-varied-drift-deep-fabric 50 48
 Post-processes the existing fabric GIF with the same wash Super+Space uses
 (`menu.scrim` / `#131419` at `0.5`). This writes a *new* cache file and leaves
 the original fabric GIF untouched. It does not re-run the Python renderer.
-This is the current startup wallpaper.
 
 ```bash
 omarchy-subtle-bg generate-varied-drift-deep-fabric-scrim 50 48
@@ -232,8 +204,6 @@ The same supersampling knob applies:
 OMARCHY_SUBTLE_BG_VARIED_RENDER_SCALE=2 omarchy-subtle-bg generate-varied-drift-deep-ocean 50 48
 ```
 
-Startup currently uses the v23 gentle wallpaper instead of ocean.
-
 Version-number alias:
 
 ```bash
@@ -261,7 +231,7 @@ starfield as v22, but no fly-through: stars, clusters and currents use
 gentle loop-periodic 2D drift. Quiet champagne caustic. A few glyphs
 tumble loosely through the field. No center constellation.
 
-Defaults: 50 fps and a 48 s loop. This is the current startup wallpaper.
+Defaults: 50 fps and a 48 s loop.
 
 ```bash
 omarchy-subtle-bg generate-varied-drift-deep-gentle 50 48
@@ -354,7 +324,7 @@ OMARCHY_SUBTLE_BG_SCRIM_COLOR=#131419 OMARCHY_SUBTLE_BG_SCRIM_ALPHA=0.5 \
   omarchy-subtle-bg generate-varied-drift-deep-ocean-scrim 50 48
 ```
 
-## Changing to a new animated wallpaper
+## Developing another offline renderer (optional)
 
 ### 1. Create/tune the HTML reference
 
@@ -411,56 +381,11 @@ file ~/.cache/omarchy-subtle-bg/starfield/...gif
 ls -lh ~/.cache/omarchy-subtle-bg/starfield/...gif
 ```
 
-### 4. Test Omarchy fallback behavior
+### 4. Use the result in Omarchy
 
-Before wiring it into startup, make sure normal wallpaper switching still works:
+Once you have a finished video, copy it to the theme's user background folder and select it with `omarchy theme bg set`. No edit to `hypr/autostart.lua` is needed.
 
-```bash
-omarchy theme bg next
-sleep 1
-omarchy-subtle-bg status
-pgrep -af 'omarchy-subtle-bg|awww|swaybg'
-```
-
-Expected:
-
-- `omarchy-subtle-bg` stops
-- `awww-daemon` exits
-- `swaybg` owns the normal static wallpaper again
-
-Then restart the animated wallpaper:
-
-```bash
-omarchy-subtle-bg start-my-wallpaper 50 12
-```
-
-### 5. Wire into Hyprland startup
-
-Edit:
-
-```text
-hypr/autostart.lua
-```
-
-Replace the existing animated wallpaper command with the new one:
-
-```conf
-o.launch_on_start("omarchy-subtle-bg start-my-wallpaper 50 12")
-```
-
-Then validate:
-
-```bash
-hyprctl reload
-hyprctl configerrors
-```
-
-### 6. Keep setup reproducible
-
-`../setup` installs the user commands individually and links `hypr/autostart.lua`.
-Add dependencies in `../install/packages.sh` and preview with `../setup --check`.
-
-## Troubleshooting
+## Legacy overlay troubleshooting (older experiments only)
 
 ### Animation running but desktop shows a static/black wallpaper
 
@@ -504,21 +429,4 @@ awww caches processed animations in `~/.cache/awww/<version>/` keyed by file pat
 omarchy-subtle-bg stop
 rm -f ~/.cache/awww/*/_home_*omarchy-subtle-bg*
 omarchy-subtle-bg start-varied-drift-deep 30 36
-```
-
-## Useful current commands
-
-```bash
-# Build the v28 cache, then play it (the first render can take a while).
-omarchy-subtle-bg generate-rubin-ascension 25
-omarchy-subtle-bg start-rubin-ascension 25
-
-# Stop and restore the previous normal Omarchy wallpaper
-omarchy-subtle-bg stop
-
-# Status
-omarchy-subtle-bg status
-
-# Start the unpainted v23 source wallpaper
-omarchy-subtle-bg start-varied-drift-deep-gentle 50 48
 ```

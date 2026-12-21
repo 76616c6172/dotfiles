@@ -23,7 +23,7 @@ Do not use `sudo ./setup`. Log out and back in for Zsh, group membership and sta
 
 **Brave Origin:** Reopen the browser after setup. Brave downloads [Proton Pass](https://chromewebstore.google.com/detail/ghmbeldphafepmbegfdlkpapadhbakde) and [Dimly](https://chromewebstore.google.com/detail/elkdfophogmfbiffkgjpomjajihklnmk) from the Web Store. Approve them if prompted under `brave://extensions` and sign in to Proton Pass yourself. A new profile gets [these defaults](dotfiles/brave-origin/defaults.json): pinned extensions, compact horizontal tabs, a minimal new tab page, Kagi search (sign in separately), and no built-in password saving. Existing profiles keep their preferences, search engine, pins and sessions. No browser profile or extension storage is imported.
 
-**Wallpaper:** Both install modes [build the animated background](dotfiles/ANIMATED_BACKGROUNDS.md) locally. The first run fetches a checksum-verified source image from `pbs.twimg.com` and renders a 112-second loop. Allow several GB of free space and keep the terminal open. Use `--skip-wallpaper` to skip the download and render. A failed render leaves the static background available.
+**Wallpaper:** Both setup modes select [Rubin Ascension](dotfiles/ANIMATED_BACKGROUNDS.md) with Omarchy's native wallpaper engine. The complete 112-second loop is a regular Git file (40.3 MiB MP4). No Git LFS, separate download, render or login script. To apply just the wallpaper after pulling, run `./install/wallpaper.sh`. Use `--skip-wallpaper` to skip selection.
 
 **Input permissions:** `--touchpad=auto` enables the Ghostty typing guard only when Hyprland reports one touchpad. It grants the user `input` group access, which can read all keyboard events. Use `--touchpad=off` to avoid that grant; disabling the service does not revoke existing group membership. `--touchpad=on` forces installation; see [device overrides](packages/hypr-touchpad-guard-go/README.md). The standard keyd layout swaps left Alt/Super, maps Caps Lock to Escape, right Shift to Ctrl and Copilot/F23 to F9. A separate USB Magic Keyboard rule preserves its modifier order.
 
@@ -61,7 +61,7 @@ Conflicting user files, directories and links are moved to a private run directo
 Use `omarchy update` for the base system. After pulling changes, preview and run `./setup --public` to reconcile packages, links and services without downloading private data. Reapply edited theme files with `omarchy theme set nox-oscura`. The installer never writes to Omarchy's package tree. Use Omarchy's monitor panel for each machine.
 
 ```bash
-shellcheck -x setup tests/setup.sh tests/stub
+shellcheck -x setup install/wallpaper.sh bin/omarchy-subtle-bg tests/setup.sh tests/stub
 ./tests/setup.sh
 ```
 
@@ -71,7 +71,7 @@ The test runs as a regular user with Bash, Git, GNU coreutils/tar, jq, Python 3.
 
 Keep credentials, private backup rules, shell state, device IDs, project trust and sessions outside the checkout. Before pushing, check the staged paths, diff and commit email. Review any secret scanner findings: the `pi-grok` OAuth client ID is a public identifier from upstream, not a client secret.
 
-The optional `pi-diff-review` fork and portrait artwork are not redistributed. A trusted local copy of the fork (including its lockfile) under `dotfiles/pi/agent/extensions/pi-diff-review/` is picked up by setup. That directory and the generated wallpaper texture are ignored by Git. Third-party components retain their respective licenses.
+The optional `pi-diff-review` fork, original portrait WebP, generated texture and full-size GIF are not included. Setup picks up a trusted local copy of the fork (including its lockfile) under `dotfiles/pi/agent/extensions/pi-diff-review/`. The bundled video contains the portrait; the software license does not grant rights to third-party artwork.
 
 ## Pi extensions on AgentsInTheCloud
 

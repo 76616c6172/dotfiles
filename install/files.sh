@@ -50,9 +50,13 @@ collect_links() {
 
 validate_sources() {
   local src
-  for src in "${link_sources[@]}" "$root"/{bin/omarchy-subtle-bg-rubin.py,restic/backup-paths.txt} \
+  if $wallpaper; then
+    [[ -x $root/install/wallpaper.sh && -f $root/dotfiles/wallpaper-assets/rubin-ascension.sha256 ]] ||
+      die 'Missing wallpaper installer or checksums.'
+  fi
+  for src in "${link_sources[@]}" "$root/restic/backup-paths.txt" \
     "$root"/dotfiles/{zsh/powerlevel10k/powerlevel10k.zsh-theme,pi/settings.defaults.json} \
-    "$root"/dotfiles/{brave-origin/defaults.json,wallpaper-assets/build-rubin-portrait.py} \
+    "$root"/dotfiles/brave-origin/defaults.json \
     "$root"/dotfiles/pi/agent/extensions/pi-changes/package-lock.json \
     "$root"/packages/{hypr-icons,hypr-touchpad-guard}-go/main.go \
     "$root"/system/etc-keyd/{default,magic-keyboard}.conf \

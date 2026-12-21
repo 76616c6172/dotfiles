@@ -23,7 +23,7 @@ setup=$fixture/setup
 vp=$fixture/bin/vulpix-private
 export PATH="$tmp/mock:$PATH" HOME="$tmp/source" OMARCHY_PATH="$tmp/stock" HYPRLAND_INSTANCE_SIGNATURE=fixture
 export TEST_LOG=$tmp/log
-for cmd in sudo systemctl omarchy omarchy-shell omarchy-pkg-add-curated gsettings hyprctl pacman keyd go npm node ghostty uv; do
+for cmd in sudo systemctl omarchy omarchy-shell omarchy-pkg-add-curated gsettings hyprctl pacman keyd go npm node ghostty uv awww; do
   ln -s "$repo/tests/stub" "$tmp/mock/$cmd"
 done
 mkdir -p "$HOME/.config/omarchy" "$HOME/.ssh" "$HOME/.pi/agent" "$HOME/Documents"
@@ -33,6 +33,19 @@ printf '{"private":true,"dock":{"visibility":"hidden"}}' >"$HOME/.config/omarchy
 touch "$HOME/Documents/keep" "$HOME/Documents/excluded"
 cp "$fixture/restic/backup-paths.txt" "$tmp/defaults"
 "$vp" add "$HOME/Documents" >/dev/null
+# Check the actual bundled MP4 first. Stand in for the two untracked originals.
+backgrounds=.config/omarchy/backgrounds/nox-oscura
+assets=$fixture/dotfiles/wallpaper-assets
+mp4=rubin-ascension.mp4
+hq=rubin-ascension-hq.mp4
+gif=rubin-ascension.gif
+[[ -s $assets/$mp4 && $(stat -c %s "$assets/$mp4") -lt 52428800 ]]
+(cd "$assets" && sha256sum --check --ignore-missing --status rubin-ascension.sha256)
+printf 'original video' >"$hq"
+printf 'animation' >"$gif"
+sha256sum "$hq" "$gif" >>"$assets/rubin-ascension.sha256"
+install -Dm600 "$hq" "$HOME/$backgrounds/$mp4"
+"$vp" add "$HOME/$backgrounds/$mp4" >/dev/null
 cmp "$tmp/defaults" "$fixture/restic/backup-paths.txt"
 printf '%s\n' "\$HOME/Documents/excluded" >"$HOME/.config/vulpix/exclude.txt"
 chmod 700 "$HOME/.ssh"
@@ -43,13 +56,10 @@ restic init -q
 export HOME="$tmp/other user"
 "$setup" --check >"$tmp/plan"
 [[ ! -e $HOME && ! -e $TEST_LOG ]]
-grep -Fq 'render wallpaper: true' "$tmp/plan"
+grep -Fq 'native wallpaper: true' "$tmp/plan"
 grep -Fq 'Brave Origin' "$tmp/plan"
-"$fixture/bin/omarchy-subtle-bg" start-rubin-ascension 25
-[[ ! -e $HOME && ! -e $TEST_LOG ]]
-# Never launch a real wallpaper daemon from this test. Exercise generation separately.
-mv "$fixture/bin/omarchy-subtle-bg" "$fixture/bin/test-generator"
-ln -s "$repo/tests/stub" "$fixture/bin/omarchy-subtle-bg"
+grep -Fq 'no download or render' "$tmp/plan"
+if grep -E 'awww|chromium' "$tmp/plan" || grep -F 'omarchy-subtle-bg' "$fixture/dotfiles/hypr/autostart.lua"; then exit 1; fi
 if "$setup" --invalid &>/dev/null; then exit 1; fi
 mkdir -p "$HOME/.config/"{hypr,omarchy} "$HOME/.local/bin" "$HOME/.pi/agent/sessions"
 printf 'stock loader' >"$HOME/.config/hypr/hyprland.lua"
@@ -93,8 +103,10 @@ jq -e --arg pass "${ids[0]}" --arg dimly "${ids[1]}" '
   .credentials_enable_service == false and .default_search_provider_data.template_url_data.url == "https://kagi.com/search?q={searchTerms}"' \
   "$brave/Default/Preferences" >/dev/null
 jq -e '.brave.tabs.compact_horizontal_tabs' "$brave/Local State" >/dev/null
-grep -Fxq 'omarchy-subtle-bg generate-rubin-ascension 25' "$TEST_LOG"
-grep -Fxq 'omarchy-subtle-bg start-rubin-ascension 25' "$TEST_LOG"
+movie=$HOME/$backgrounds/$mp4
+cmp "$hq" "$movie"
+grep -Fxq 'systemctl --user enable --now owed.service' "$TEST_LOG"
+grep -Fxq "omarchy theme bg set $movie" "$TEST_LOG"
 [[ ! -L $HOME/.pi && ! -L $HOME/.local/bin ]]
 [[ -e $HOME/.pi/agent/sessions/local && -e $HOME/.local/bin/unrelated ]]
 [[ $(<"$HOME/.config/hypr/hyprland.lua") == 'stock loader' ]]
@@ -128,7 +140,8 @@ jq -e '. == {custom:true}' "$brave/Default/Preferences" >/dev/null
 jq -e '. == {changed:true}' "$brave/Local State" >/dev/null
 jq -e '. == {local:true}' "$registration" >/dev/null
 [[ $(grep -Fxc 'omarchy default browser brave-origin' "$TEST_LOG") == 1 ]]
-[[ $(grep -c '^omarchy-subtle-bg ' "$TEST_LOG") == 2 ]]
+[[ $(grep -c '^omarchy theme bg set ' "$TEST_LOG") == 1 ]]
+[[ $(grep -c 'owed.service' "$TEST_LOG") == 1 ]]
 [[ $(<"$HOME/.ssh/demo") == edited ]]
 runs=("$backups"/*)
 [[ ${#runs[@]} == 1 && $(grep -c '^npm ci' "$TEST_LOG") == 1 ]]
@@ -142,6 +155,7 @@ review=$fixture/dotfiles/pi/agent/extensions/pi-diff-review
 mkdir -p "$review"
 printf '{}\n' >"$review/package.json"
 printf '{}\n' >"$review/package-lock.json"
+rm "$movie"
 env -u RESTIC_PASSWORD SIMULATE_TOUCHPAD=1 "$setup" --public &>"$tmp/public.log"
 [[ $HOME/.pi/agent/extensions/pi-diff-review -ef $review ]]
 jq -e '.packages == ["other", "./extensions/pi-diff-review"]' "$HOME/.pi/agent/settings.json" >/dev/null
@@ -150,15 +164,47 @@ grep -q 'enable hypr-touchpad-guard.service' "$TEST_LOG"
 if SIMULATE_ERROR=1 "$setup" --public --skip-wallpaper &>"$tmp/invalid.log"; then exit 1; fi
 grep -q 'Hyprland reported configuration errors' "$tmp/invalid.log"
 
-# Both installs requested the wallpaper, but uv prepared and rendered it only once.
-[[ $(grep -c '^uv run ' "$TEST_LOG") == 2 ]]
-grep -Fq 'reusing validated v28 cache' "$tmp/public.log"
-# An offline first run must not attempt playback or break the rest of setup.
-rm "$fixture/dotfiles/wallpaper-assets/rubin-portrait-data.js"
-SIMULATE_OFFLINE=1 "$setup" --public --touchpad=on &>"$tmp/offline.log"
+# A public install uses the real Git asset without LocalSend, private state or a renderer.
+[[ $(grep -Fxc "omarchy theme bg set $movie" "$TEST_LOG") == 2 ]]
+[[ -f $movie && ! -L $movie && $(stat -c %a "$movie") == 600 ]]
+cmp "$movie" "$assets/$mp4"
+[[ ! -e $HOME/Downloads ]]
+"$setup" --public --touchpad=on >"$tmp/reuse.log"
+[[ $(grep -Fxc "omarchy theme bg set $movie" "$TEST_LOG") == 3 ]]
+if grep -Eq '^(uv |awww|omarchy plugin disable omarchy.background)' "$TEST_LOG"; then exit 1; fi
+
+# A conflicting user file or broken checkout must leave the current background alone.
+printf 'user file' >"$movie"
+"$setup" --public --touchpad=on &>"$tmp/conflict.log"
+[[ $(<"$movie") == 'user file' ]]
+grep -Fq 'checksum mismatch' "$tmp/conflict.log"
+rm "$movie"
+printf 'truncated' >"$assets/$mp4"
+"$setup" --public --touchpad=on &>"$tmp/corrupt.log"
+[[ ! -e $movie ]]
+grep -Fq 'checksum mismatch' "$tmp/corrupt.log"
+rm "$assets/$mp4"
+"$setup" --public --touchpad=on &>"$tmp/offline.log"
 grep -Fq 'Wallpaper unavailable' "$tmp/offline.log"
-grep -Fq 'omarchy-subtle-bg generate-rubin-ascension 25 && omarchy-subtle-bg start-rubin-ascension 25' "$tmp/offline.log"
-[[ $(grep -c '^omarchy-subtle-bg start-' "$TEST_LOG") == 2 ]]
+grep -Fq './install/wallpaper.sh' "$tmp/offline.log"
+[[ $(grep -c '^omarchy theme bg set ' "$TEST_LOG") == 3 ]]
+
+# An older cache key and missing texture don't prevent native GIF playback.
+cache=$HOME/.cache/omarchy-subtle-bg/starfield/rubin-ascension
+mkdir -p "$cache"
+cp "$gif" "$cache/1440x900-25fps-112s-old.gif"
+"$setup" --public --touchpad=on >"$tmp/migrate.log"
+cmp "$gif" "$HOME/$backgrounds/$gif"
+grep -Fxq "omarchy theme bg set $HOME/$backgrounds/$gif" "$TEST_LOG"
+# The same file received under its original name needs neither a rename nor a render.
+rm "$HOME/$backgrounds/$gif"
+mkdir -p "$HOME/Downloads"
+mv "$cache/1440x900-25fps-112s-old.gif" "$HOME/Downloads/"
+env -i PATH="$PATH" HOME="$HOME" TEST_LOG="$TEST_LOG" "$fixture/install/wallpaper.sh"
+cmp "$gif" "$HOME/$backgrounds/$gif"
+env -i PATH="$PATH" HOME="$HOME" TEST_LOG="$TEST_LOG" "$fixture/bin/omarchy-subtle-bg" start-rubin-ascension 25
+[[ $(grep -Fxc "omarchy theme bg set $HOME/$backgrounds/$gif" "$TEST_LOG") == 3 ]]
+[[ ! -e $HOME/.local/state/omarchy-subtle-bg ]]
 
 # An older snapshot used absolute checkout paths. Only migrate Pi auth, never executables.
 legacy=$tmp/old/dev/dotvulpix

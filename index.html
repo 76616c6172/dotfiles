@@ -108,8 +108,8 @@
 
   <section id="system">
     <h2>From browser prototype to desktop wallpaper</h2>
-    <p>The HTML files are browser-based visual references. <a href="bin/omarchy-subtle-bg"><code>bin/omarchy-subtle-bg</code></a> contains offline renderers for selected designs, caches their frames / animated GIF loops, and plays them through awww/swww rather than running a browser as the desktop wallpaper. Its basic frame-switching mode also supports swaybg. It is not a generic HTML-to-wallpaper converter.</p>
-    <p><a href="bin/omarchy-subtle-bg-painterly.py"><code>bin/omarchy-subtle-bg-painterly.py</code></a> adds the v25 painterly post-process to rendered v23 frames. <a href="bin/omarchy-subtle-bg-rubin.py"><code>bin/omarchy-subtle-bg-rubin.py</code></a> renders the approved v28 browser scene into a validated GIF. <a href="dotfiles/hypr/autostart.lua"><code>dotfiles/hypr/autostart.lua</code></a> selects v28 using <code>omarchy-subtle-bg start-rubin-ascension 25</code>.</p>
+    <p>The HTML files are browser-based visual references. <a href="dotfiles/ANIMATED_BACKGROUNDS.md">Omarchy plays the finished v28 loop</a> natively. No browser, overlay or custom startup command runs on the desktop.</p>
+    <p><a href="bin/omarchy-subtle-bg"><code>bin/omarchy-subtle-bg</code></a> contains optional offline renderers and older playback experiments. <a href="bin/omarchy-subtle-bg-painterly.py"><code>bin/omarchy-subtle-bg-painterly.py</code></a> adds the v25 painterly post-process to v23 frames. <a href="bin/omarchy-subtle-bg-rubin.py"><code>bin/omarchy-subtle-bg-rubin.py</code></a> renders the v28 browser scene into a validated GIF.</p>
     <p>Browsing these pages does not change your desktop wallpaper. Open this index directly from disk; no server, dependencies, or network access required.</p>
   </section>
   <footer>Inventory: 35 wallpaper HTML files, excluding this new index and unrelated HTML elsewhere in the repo. This counts files present now, not deleted versions from Git history. Numbering gaps are preserved.</footer>

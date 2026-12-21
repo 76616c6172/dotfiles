@@ -7,7 +7,7 @@ usage() {
     '  --check           Preview locally. No writes, downloads, sudo or R2 access.' \
     '  --public          Do not restore private state (default: restore missing files).' \
     '  --touchpad=auto   Enable the typing guard for one touchpad (grants input group).' \
-    '  --skip-wallpaper  Skip the artwork download and animated wallpaper render.'
+    '  --skip-wallpaper  Skip importing and selecting the native animated wallpaper.'
 }
 
 die() {
@@ -81,7 +81,7 @@ if [[ $touchpad == auto ]]; then
     touchpad=on
   fi
 fi
-log "Touchpad guard: $touchpad (on grants the input group); render wallpaper: $wallpaper"
+log "Touchpad guard: $touchpad (on grants the input group); native wallpaper: $wallpaper"
 collect_links
 validate_sources
 validate_destinations
@@ -100,7 +100,7 @@ if $check; then
   log 'Build Go helpers, install locked Pi dependencies, set up keyd and user services'
   log 'Set Zsh, Ghostty, Neovim, Nox Oscura, cursors and Omarchy plugins; validate Hyprland'
   log 'Install and select Brave Origin; register Proton Pass and Dimly; seed only a new profile'
-  if $wallpaper; then log 'Prepare verified wallpaper artwork and render the 112s loop if not cached'; fi
+  if $wallpaper; then log 'Select the verified Rubin Ascension loop bundled in Git with Omarchy (no download or render)'; fi
   log 'Preview complete. Nothing changed.'
   exit 0
 fi

@@ -83,5 +83,9 @@ Brave-Origin/
 /dotfiles/nox-oscura/backgrounds/*
 !/dotfiles/nox-oscura/backgrounds/0-black.jpg
 /dotfiles/wallpaper-assets/rick-rubin-source.webp
+rubin-ascension*.mp4
+!/dotfiles/wallpaper-assets/rubin-ascension.mp4
+rubin-ascension.gif
+*-25fps-112s-*.gif
 /dotfiles/wallpaper-assets/rubin-portrait-data.js
 /dotfiles/wallpaper-assets/.rubin-*/

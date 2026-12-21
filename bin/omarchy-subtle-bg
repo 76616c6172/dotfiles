@@ -57,7 +57,7 @@ Usage:
   omarchy-subtle-bg generate-rubin-ascension [fps=25]
   omarchy-subtle-bg start-rubin-ascension [fps=25]
   omarchy-subtle-bg path-rubin-ascension [fps=25]
-  (v28: 112-second cycle; generate explicitly before starting)
+  (v28: select installed media or a manually generated GIF with Omarchy)
   omarchy-subtle-bg generate-varied-drift-deep-gentle-scrim [fps] [seconds]
   omarchy-subtle-bg start-varied-drift-deep-gentle-scrim [fps] [seconds]
   omarchy-subtle-bg stop [--keep-current]
@@ -5280,42 +5280,22 @@ start_varied_drift_deep_gentle() {
 }
 
 start_rubin_ascension() {
-  local fps=${1:-25} gif current backend fallback="" revision
-  # Login only plays a prepared cache. Never fetch or render at startup.
-  [[ -s ${SELF%/bin/*}/dotfiles/wallpaper-assets/rubin-portrait-data.js ]] || return 0
-  mkdir -p "$STATE_DIR"
-  if is_running; then
-    log "already running (pid $(<"$PID_FILE")); stop it before switching variants"
-    return 0
-  fi
-  backend=$(resolve_backend)
-  [[ $backend != swaybg ]] || { log "v28 requires awww/swww animated GIF support"; return 1; }
-  gif=$(rubin_path "$fps")
-  if [[ ! -s $gif ]]; then
-    # A dock/monitor change must not trigger a long browser render at login.
-    revision=$(rubin_revision)
-    if [[ -d $CACHE_BASE/rubin-ascension ]]; then
-      fallback=$(find "$CACHE_BASE/rubin-ascension" -maxdepth 1 -type f \
+  local fps=${1:-25} repo=${SELF%/bin/*} gif revision
+  # Allow explicitly rendered variants, but leave all playback to Omarchy.
+  if [[ -s $repo/dotfiles/wallpaper-assets/rubin-portrait-data.js ]]; then
+    gif=$(rubin_path "$fps")
+    if [[ ! -s $gif && -d $CACHE_BASE/rubin-ascension ]]; then
+      # Reuse the largest same-version render after a monitor change.
+      revision=$(rubin_revision)
+      gif=$(find "$CACHE_BASE/rubin-ascension" -maxdepth 1 -type f \
         -name "*-${fps}fps-112s-${revision}.gif" -printf '%s %p\n' \
         | sort -nr | head -n 1 | cut -d' ' -f2-)
     fi
-    [[ -n $fallback && -s $fallback ]] || {
-      log "v28 cache missing; run: omarchy-subtle-bg generate-rubin-ascension $fps"
-      return 1
-    }
-    gif=$fallback
-    log "reusing v28 cache from another output size; awww will scale/crop it"
+    if [[ -s $gif ]]; then exec omarchy theme bg set "$gif"; fi
   fi
-  current=$(readlink -f "$CURRENT_BACKGROUND" 2>/dev/null || true)
-  if [[ -n $current && $current != "$CACHE_BASE"/* ]]; then
-    printf '%s\n' "$current" >"$PREVIOUS_FILE"
-  fi
-  printf '%s-gif\n' "$backend" >"$BACKEND_FILE"
-  nohup env OMARCHY_SUBTLE_BG_BACKEND="$backend" OMARCHY_SUBTLE_BG_AWWW_FPS="$AWWW_TRANSITION_FPS" \
-    OMARCHY_SUBTLE_BG_FILTER=Nearest \
-    "$SELF" _run_layered_drift "$gif" "$backend" >"$STATE_DIR/rubin-playback.log" 2>&1 &
-  printf '%s\n' "$!" >"$PID_FILE"
-  log "started Rubin Ascension (backend $backend, ${fps}fps, 112s loop)"
+  if [[ $fps == 25 ]]; then exec "$repo/install/wallpaper.sh"; fi
+  log "v28 cache missing; run: omarchy-subtle-bg generate-rubin-ascension $fps"
+  return 1
 }
 
 start_varied_drift_deep_painterly_subtle() {

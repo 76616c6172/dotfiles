@@ -63,17 +63,11 @@ configure_desktop() {
   [[ -z $errors ]] || die "Hyprland reported configuration errors: $errors"
   omarchy restart terminal
   mkdir -p -- "$HOME/.obsidian"
-  if $wallpaper; then
-    log 'Preparing Rubin wallpaper (the first render can take a while)'
-    if "$root/bin/omarchy-subtle-bg" generate-rubin-ascension 25 &&
-      "$root/bin/omarchy-subtle-bg" start-rubin-ascension 25; then
-      return 0
-    fi
-    log 'Wallpaper unavailable. Keeping the static background. Retry just the wallpaper:' >&2
-    printf '    omarchy-subtle-bg generate-rubin-ascension 25 && omarchy-subtle-bg start-rubin-ascension 25\n' >&2
-  fi
   if jq -e '(.disabledPlugins // []) | index("omarchy.background") != null' "$shell" >/dev/null && ! pgrep -x awww-daemon >/dev/null; then
     # A private snapshot taken during playback can have the stock layer disabled.
     omarchy plugin enable omarchy.background
+  fi
+  if $wallpaper && ! "$root/install/wallpaper.sh"; then
+    log 'Could not select Rubin Ascension. Keeping the current Omarchy background.' >&2
   fi
 }

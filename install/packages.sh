@@ -4,8 +4,7 @@ install_packages() {
   local -a packages=(go foot ffmpeg imagemagick inter-font keychain restic keyd uv zsh
     tmux wtype fzf fd zoxide jq eza bat inotify-tools neovim nodejs npm tobi-try)
   local -a aur=(maplemono-nf-unhinted nier-cursors-bin)
-  command -v awww >/dev/null || packages+=(awww)
-  if $wallpaper && ! command -v chromium >/dev/null; then packages+=(chromium); fi
+  if $wallpaper; then packages+=(owe); fi
   if $check; then
     log "Arch/Omarchy: ${packages[*]}"
     log 'Curated: pi-coding-agent github-cli; terminal: ghostty'

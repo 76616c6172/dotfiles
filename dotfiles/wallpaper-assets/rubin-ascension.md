@@ -53,7 +53,10 @@ The browser preview requires no dependencies, per-frame pixel readback, or
 atlas rebuild. If the extra WebGL pass cannot initialize or loses context, it
 falls back to a flat affine sway/fade with the same dust and aura.
 
-## Rendered desktop wallpaper
+## Optional GIF export
+
+For desktop installation, [use the bundled loop](../ANIMATED_BACKGROUNDS.md).
+The following is only for rebuilding the browser scene, not setup or login.
 
 `bin/omarchy-subtle-bg-rubin.py` renders the actual approved HTML/JS in headless
 Chromium with seeded randomness and an explicitly stepped clock. It preserves
@@ -74,26 +77,15 @@ lossless `.render.mkv` for recovery; a successful encode removes it.
 omarchy-subtle-bg generate-rubin-ascension 25
 # Print the content-versioned cache path.
 omarchy-subtle-bg path-rubin-ascension 25
-# After generation, replace whichever variant is currently active.
-omarchy-subtle-bg stop
-omarchy-subtle-bg start-rubin-ascension 25
-# Roll back to the previous gentle-drift wallpaper.
-omarchy-subtle-bg stop
-omarchy-subtle-bg start-varied-drift-deep-gentle 50 48
+# Preview this specific render natively, even if a packaged MP4 is installed.
+omarchy theme bg set "$(omarchy-subtle-bg path-rubin-ascension 25)"
 ```
 
 Generation needs `uv`, Chromium, ffmpeg and ffprobe; `uv` resolves Playwright and
-Pillow through inline script dependencies. Playback needs only the existing
-`awww`/`swww` backend. **No browser runs during desktop playback.**
-Hyprland autostart now selects `start-rubin-ascension 25`. Playback uses
-nearest-neighbor scaling to preserve the ASCII pixels and avoid expensive
-Lanczos smoothing. The first `awww` load still builds a large native-resolution
-animation cache and can take several minutes; subsequent starts reuse it.
-`OMARCHY_SUBTLE_BG_RUBIN_SIZE=WIDTHxHEIGHT` overrides the logical render size.
-Source changes produce a new content-versioned cache name; another monitor can
-reuse a completed same-version cache instead of triggering a render at login.
-Existing Omarchy background-switch detection and static bar/theme previews are
-reused unchanged.
+Pillow through inline script dependencies. `OMARCHY_SUBTLE_BG_RUBIN_SIZE=WIDTHxHEIGHT`
+overrides the logical render size. Source changes produce a new cache name.
+OWE transcodes GIFs on first use. Use the bundled MP4 for the original 25 fps
+without a local conversion.
 
 For long renders, use a detached user service so a terminal/tool timeout cannot
 kill the job:
@@ -106,12 +98,9 @@ systemd-run --user --unit=dotvulpix-render-rubin \
 journalctl --user -fu dotvulpix-render-rubin
 ```
 
-This installation's initial render additionally writes its progress to
-`~/.cache/omarchy-subtle-bg/starfield/rubin-ascension/render.log`. The cache
-contains a `.json` validation report, `.peak.png`, `.preview.jpg` and palette
+The cache contains a `.json` validation report, `.peak.png`, `.preview.jpg` and palette
 beside the completed GIF. Large generated files remain outside the repository.
-The initial full render/encode/validation took about 21 minutes; the first
-`awww` preparation is an additional one-time step.
+The initial full render/encode/validation took about 21 minutes.
 
 Choreography and eye-detail regression tests (Node.js, no extra dependencies):
 

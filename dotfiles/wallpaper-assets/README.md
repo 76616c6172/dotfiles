@@ -34,7 +34,7 @@ at most 240 points, with no per-frame pixel reads or text rasterization.
 
 The original `rick-rubin-source.webp` and derived `rubin-portrait-data.js` are intentionally not distributed. The portrait examples (v26 and v28) require local assets; use only material you have rights to use. The other examples work without them.
 
-Setup runs this automatically when the texture is missing. `--fetch` uses a local `rick-rubin-source.webp` if present, otherwise it fetches the original from `pbs.twimg.com` in memory. It verifies the expected SHA-256 before decoding and writes only the ignored texture. Without `--fetch`, the builder requires a local input and does not check it against the original.
+Browser previews and explicit GIF renders need this texture. Desktop setup uses [prerendered media](../ANIMATED_BACKGROUNDS.md). `--fetch` uses a local `rick-rubin-source.webp` if present, otherwise it fetches the original from `pbs.twimg.com` in memory. It verifies the expected SHA-256 before decoding and writes only the ignored texture. Without `--fetch`, the builder requires a local input and does not check it against the original.
 
 ```bash
 uv run dotfiles/wallpaper-assets/build-rubin-portrait.py --fetch
