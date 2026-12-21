@@ -31,6 +31,12 @@ node_modules/
 /wifi-*-notes.md
 /screenshot.png
 
+# Only a hand-written defaults template belongs in Git, never a browser profile.
+BraveSoftware/
+Brave-Origin/
+/dotfiles/brave-origin/*
+!/dotfiles/brave-origin/defaults.json
+
 # Old installs linked the entire ~/.local/bin into this checkout. Only
 # explicitly reviewed commands belong here (including the restore tool!).
 /bin/*
@@ -78,3 +84,4 @@ node_modules/
 !/dotfiles/nox-oscura/backgrounds/0-black.jpg
 /dotfiles/wallpaper-assets/rick-rubin-source.webp
 /dotfiles/wallpaper-assets/rubin-portrait-data.js
+/dotfiles/wallpaper-assets/.rubin-*/

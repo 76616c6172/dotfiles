@@ -19,7 +19,11 @@ Review the plan and the input permissions below, then **choose one**:
 
 Do not use `sudo ./setup`. Log out and back in for Zsh, group membership and startup programs. Check `hyprctl configerrors` and `systemctl --user --failed`.
 
-`--check` previews packages and links; it does not test R2 or start a desktop. A plain clone uses Omarchy's static background. Put personal backgrounds in `~/.config/omarchy/backgrounds/nox-oscura/`. If you supply the optional portrait data, the first [animated wallpaper render](dotfiles/ANIMATED_BACKGROUNDS.md) can take a long time and several GB of free space. `--skip-wallpaper` skips that render.
+`--check` previews packages and links; it does not test R2 or start a desktop.
+
+**Brave Origin:** Reopen the browser after setup. Brave downloads [Proton Pass](https://chromewebstore.google.com/detail/ghmbeldphafepmbegfdlkpapadhbakde) and [Dimly](https://chromewebstore.google.com/detail/elkdfophogmfbiffkgjpomjajihklnmk) from the Web Store. Approve them if prompted under `brave://extensions` and sign in to Proton Pass yourself. A new profile gets [these defaults](dotfiles/brave-origin/defaults.json): pinned extensions, compact horizontal tabs, a minimal new tab page, Kagi search (sign in separately), and no built-in password saving. Existing profiles keep their preferences, search engine, pins and sessions. No browser profile or extension storage is imported.
+
+**Wallpaper:** Both install modes [build the animated background](dotfiles/ANIMATED_BACKGROUNDS.md) locally. The first run fetches a checksum-verified source image from `pbs.twimg.com` and renders a 112-second loop. Allow several GB of free space and keep the terminal open. Use `--skip-wallpaper` to skip the download and render. A failed render leaves the static background available.
 
 **Input permissions:** `--touchpad=auto` enables the Ghostty typing guard only when Hyprland reports one touchpad. It grants the user `input` group access, which can read all keyboard events. Use `--touchpad=off` to avoid that grant; disabling the service does not revoke existing group membership. `--touchpad=on` forces installation; see [device overrides](packages/hypr-touchpad-guard-go/README.md). The standard keyd layout swaps left Alt/Super, maps Caps Lock to Escape, right Shift to Ctrl and Copilot/F23 to F9. A separate USB Magic Keyboard rule preserves its modifier order.
 
@@ -47,6 +51,7 @@ bin/vulpix-private backup
 - [`install/packages.sh`](install/packages.sh) uses Omarchy's package and terminal installers, including the `maplemono-nf-unhinted` and `nier-cursors-bin` AUR packages. It builds the Go helpers locally and installs locked Pi extension dependencies. The Neovim config bootstraps LazyVim on first launch.
 - [`install/files.sh`](install/files.sh) is the link manifest. It links individual commands, Pi resources and Hyprland Lua overrides, **not** whole `~/.local/bin`, `~/.pi` or `~/.config/hypr` directories. It leaves the stock `hyprland.lua` loader, per-monitor settings and unrelated files alone. A local `~/.gitconfig` includes the public defaults and `~/.gitconfig.local`.
 - [`install/system.sh`](install/system.sh) installs root-owned keyd, systemd and udev files, plus the user services for stay-awake inhibition, crash notifications and optional touchpad suppression. Omarchy handles power-source changes itself.
+- [`install/browser.sh`](install/browser.sh) installs Brave Origin via Omarchy and selects it as the default. It registers the two Web Store extensions per user, without modifying Omarchy's flags or adding machine-wide browser policies.
 - [`install/desktop.sh`](install/desktop.sh) selects Ghostty, Neovim, Nox Oscura and NieR cursors, enables [user plugins](dotfiles/omarchy/README.md), hides the dock and checks Hyprland. Pi settings are seeded or merged; credentials, trust decisions, device ID and sessions stay local. The scratchpad directory is created, not populated with notes.
 
 Conflicting user files, directories and links are moved to a private run directory in `~/.local/state/dotvulpix/backups/`. Replaced `/etc` files get numbered backups alongside the original. This is **not** a transactional system rollback: review errors, fix the cause and rerun. Restore is missing-only except that setup makes room for a saved shell layout if the installed file is byte-identical to stock. No setup phase initializes, uploads to or prunes the backup repository.
@@ -66,7 +71,7 @@ The test runs as a regular user with Bash, Git, GNU coreutils/tar, jq, Python 3.
 
 Keep credentials, private backup rules, shell state, device IDs, project trust and sessions outside the checkout. Before pushing, check the staged paths, diff and commit email. Review any secret scanner findings: the `pi-grok` OAuth client ID is a public identifier from upstream, not a client secret.
 
-The optional `pi-diff-review` fork and portrait artwork are not redistributed. A trusted local copy of the fork (including its lockfile) under `dotfiles/pi/agent/extensions/pi-diff-review/` is picked up by setup. That directory and the optional portrait data are ignored by Git. Third-party components retain their respective licenses.
+The optional `pi-diff-review` fork and portrait artwork are not redistributed. A trusted local copy of the fork (including its lockfile) under `dotfiles/pi/agent/extensions/pi-diff-review/` is picked up by setup. That directory and the generated wallpaper texture are ignored by Git. Third-party components retain their respective licenses.
 
 ## Pi extensions on AgentsInTheCloud
 

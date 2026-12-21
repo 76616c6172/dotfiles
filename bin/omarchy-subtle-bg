@@ -341,14 +341,14 @@ rubin_size() {
   painterly_size
 }
 
-rubin_revision() {
-  local root
-  root=$(dirname "$(dirname "$SELF")")
-  sha256sum "$root/bin/omarchy-subtle-bg-rubin.py" \
-    "$root/dotfiles/28-varied-drift-rubin-ascension.html" \
-    "$root/dotfiles/wallpaper-assets/"{rubin-portrait-data,rubin-eye-detail,rubin-ascension}.js \
+rubin_revision() (
+  # Hash relative names so identical sources share a cache key across checkouts.
+  cd -- "${SELF%/bin/*}"
+  sha256sum bin/omarchy-subtle-bg-rubin.py \
+    dotfiles/28-varied-drift-rubin-ascension.html \
+    dotfiles/wallpaper-assets/{rubin-portrait-data,rubin-eye-detail,rubin-ascension}.js \
     | sha256sum | cut -c1-12
-}
+)
 
 rubin_path() {
   local fps=${1:-25} width height
@@ -4562,7 +4562,12 @@ generate_varied_drift_deep_gentle() {
 }
 
 generate_rubin_ascension() {
-  local fps=${1:-25} output width height renderer
+  local fps=${1:-25} output width height renderer assets
+  assets=${SELF%/bin/*}/dotfiles/wallpaper-assets
+  if [[ ! -s $assets/rubin-portrait-data.js ]]; then
+    log 'Preparing the v28 portrait texture from the verified source image'
+    uv run --quiet "$assets/build-rubin-portrait.py" --fetch || return 1
+  fi
   output=$(rubin_path "$fps")
   if [[ -s $output ]]; then
     log "reusing validated v28 cache: $output"
@@ -5276,7 +5281,7 @@ start_varied_drift_deep_gentle() {
 
 start_rubin_ascension() {
   local fps=${1:-25} gif current backend fallback="" revision
-  # The private texture is optional. Don't disturb the stock background at login.
+  # Login only plays a prepared cache. Never fetch or render at startup.
   [[ -s ${SELF%/bin/*}/dotfiles/wallpaper-assets/rubin-portrait-data.js ]] || return 0
   mkdir -p "$STATE_DIR"
   if is_running; then

@@ -52,6 +52,7 @@ validate_sources() {
   local src
   for src in "${link_sources[@]}" "$root"/{bin/omarchy-subtle-bg-rubin.py,restic/backup-paths.txt} \
     "$root"/dotfiles/{zsh/powerlevel10k/powerlevel10k.zsh-theme,pi/settings.defaults.json} \
+    "$root"/dotfiles/{brave-origin/defaults.json,wallpaper-assets/build-rubin-portrait.py} \
     "$root"/dotfiles/pi/agent/extensions/pi-changes/package-lock.json \
     "$root"/packages/{hypr-icons,hypr-touchpad-guard}-go/main.go \
     "$root"/system/etc-keyd/{default,magic-keyboard}.conf \

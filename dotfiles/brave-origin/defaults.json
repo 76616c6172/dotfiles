@@ -1,0 +1,36 @@
+{
+  "local_state": {
+    "brave": { "tabs": { "compact_horizontal_tabs": true } }
+  },
+  "preferences": {
+    "browser": { "custom_chrome_frame": false, "show_home_button": false },
+    "bookmark_bar": { "show_on_all_tabs": false, "visibility_state": 2 },
+    "brave": {
+      "location_bar_is_wide": true,
+      "web_view_rounded_corners": false,
+      "enable_window_closing_confirm": false,
+      "tabs": {
+        "vertical_tabs_enabled": false,
+        "scrollable_horizontal_tab_strip": false,
+        "mute_indicator_not_clickable": true
+      },
+      "new_tab_page": { "show_background_image": false, "show_stats": false }
+    },
+    "ntp": { "shortcust_visible": false },
+    "credentials_enable_service": false,
+    "default_search_provider_data": {
+      "template_url_data": {
+        "short_name": "Kagi",
+        "keyword": "kagi.com",
+        "url": "https://kagi.com/search?q={searchTerms}",
+        "input_encodings": ["UTF-8"]
+      }
+    },
+    "extensions": {
+      "pinned_extensions": [
+        "ghmbeldphafepmbegfdlkpapadhbakde",
+        "elkdfophogmfbiffkgjpomjajihklnmk"
+      ]
+    }
+  }
+}

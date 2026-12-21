@@ -7,7 +7,7 @@ usage() {
     '  --check           Preview locally. No writes, downloads, sudo or R2 access.' \
     '  --public          Do not restore private state (default: restore missing files).' \
     '  --touchpad=auto   Enable the typing guard for one touchpad (grants input group).' \
-    '  --skip-wallpaper  Skip the large initial animated wallpaper render.'
+    '  --skip-wallpaper  Skip the artwork download and animated wallpaper render.'
 }
 
 die() {
@@ -58,6 +58,8 @@ source "$root/install/files.sh"
 source "$root/install/packages.sh"
 # shellcheck source=install/system.sh
 source "$root/install/system.sh"
+# shellcheck source=install/browser.sh
+source "$root/install/browser.sh"
 # shellcheck source=install/desktop.sh
 source "$root/install/desktop.sh"
 
@@ -79,8 +81,6 @@ if [[ $touchpad == auto ]]; then
     touchpad=on
   fi
 fi
-# A plain clone has no private portrait texture. Leave Omarchy's background active.
-if [[ ! -s $root/dotfiles/wallpaper-assets/rubin-portrait-data.js ]]; then wallpaper=false; fi
 log "Touchpad guard: $touchpad (on grants the input group); render wallpaper: $wallpaper"
 collect_links
 validate_sources
@@ -99,6 +99,8 @@ if $check; then
   configure_git
   log 'Build Go helpers, install locked Pi dependencies, set up keyd and user services'
   log 'Set Zsh, Ghostty, Neovim, Nox Oscura, cursors and Omarchy plugins; validate Hyprland'
+  log 'Install and select Brave Origin; register Proton Pass and Dimly; seed only a new profile'
+  if $wallpaper; then log 'Prepare verified wallpaper artwork and render the 112s loop if not cached'; fi
   log 'Preview complete. Nothing changed.'
   exit 0
 fi
@@ -119,5 +121,6 @@ apply_links
 configure_git
 configure_pi
 configure_system
+configure_brave
 configure_desktop
 log 'Done. Log out and back in for the new shell, group membership and autostart.'

@@ -65,9 +65,13 @@ configure_desktop() {
   mkdir -p -- "$HOME/.obsidian"
   if $wallpaper; then
     log 'Preparing Rubin wallpaper (the first render can take a while)'
-    "$root/bin/omarchy-subtle-bg" generate-rubin-ascension 25
-    "$root/bin/omarchy-subtle-bg" start-rubin-ascension 25
-  elif jq -e '(.disabledPlugins // []) | index("omarchy.background") != null' "$shell" >/dev/null && ! pgrep -x awww-daemon >/dev/null; then
+    if "$root/bin/omarchy-subtle-bg" generate-rubin-ascension 25 &&
+      "$root/bin/omarchy-subtle-bg" start-rubin-ascension 25; then
+      return 0
+    fi
+    log 'Wallpaper unavailable. Keeping the static background; rerun ./setup --public to retry.' >&2
+  fi
+  if jq -e '(.disabledPlugins // []) | index("omarchy.background") != null' "$shell" >/dev/null && ! pgrep -x awww-daemon >/dev/null; then
     # A private snapshot taken during playback can have the stock layer disabled.
     omarchy plugin enable omarchy.background
   fi

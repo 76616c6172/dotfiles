@@ -13,6 +13,22 @@ case "$cmd $*" in
     ;;
   'systemctl --user show-environment') exit 0 ;;
   'hyprctl configerrors') echo "${SIMULATE_ERROR:-}" ;;
+  'omarchy install browser brave-origin') ln -s "$0" "${0%/*}/brave-origin" ;;
+  'omarchy default browser brave-origin') touch "$TEST_LOG.brave" ;;
+  'omarchy default browser')
+    if [[ -e $TEST_LOG.brave ]]; then echo brave-origin; else echo chrome; fi
+    ;;
+  'omarchy-subtle-bg generate-rubin-ascension 25')
+    OMARCHY_SUBTLE_BG_RUBIN_SIZE=320x200 "${0%/*}/test-generator" "$@"
+    ;;
+  'uv run --quiet '*/build-rubin-portrait.py' --fetch')
+    if [[ -n ${SIMULATE_OFFLINE:-} ]]; then exit 1; fi
+    printf 'texture' >"${3%/*}/rubin-portrait-data.js"
+    ;;
+  'uv run --quiet '*/omarchy-subtle-bg-rubin.py' '*)
+    mkdir -p "${4%/*}"
+    printf 'render' >"$4"
+    ;;
   'omarchy plugin list --json') echo '[{"id":"nox.menu"},{"id":"nox.active-window"},{"id":"nox.battery"}]' ;;
   'go build '*) touch "${@: -2:1}" ;;
   'npm ci '*) mkdir -p node_modules ;;

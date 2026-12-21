@@ -23,7 +23,7 @@ setup=$fixture/setup
 vp=$fixture/bin/vulpix-private
 export PATH="$tmp/mock:$PATH" HOME="$tmp/source" OMARCHY_PATH="$tmp/stock" HYPRLAND_INSTANCE_SIGNATURE=fixture
 export TEST_LOG=$tmp/log
-for cmd in sudo systemctl omarchy omarchy-shell omarchy-pkg-add-curated gsettings hyprctl pacman keyd go npm node ghostty; do
+for cmd in sudo systemctl omarchy omarchy-shell omarchy-pkg-add-curated gsettings hyprctl pacman keyd go npm node ghostty uv; do
   ln -s "$repo/tests/stub" "$tmp/mock/$cmd"
 done
 mkdir -p "$HOME/.config/omarchy" "$HOME/.ssh" "$HOME/.pi/agent" "$HOME/Documents"
@@ -43,9 +43,13 @@ restic init -q
 export HOME="$tmp/other user"
 "$setup" --check >"$tmp/plan"
 [[ ! -e $HOME && ! -e $TEST_LOG ]]
-grep -Fq 'render wallpaper: false' "$tmp/plan"
+grep -Fq 'render wallpaper: true' "$tmp/plan"
+grep -Fq 'Brave Origin' "$tmp/plan"
 "$fixture/bin/omarchy-subtle-bg" start-rubin-ascension 25
-[[ ! -e $HOME ]]
+[[ ! -e $HOME && ! -e $TEST_LOG ]]
+# Never launch a real wallpaper daemon from this test. Exercise generation separately.
+mv "$fixture/bin/omarchy-subtle-bg" "$fixture/bin/test-generator"
+ln -s "$repo/tests/stub" "$fixture/bin/omarchy-subtle-bg"
 if "$setup" --invalid &>/dev/null; then exit 1; fi
 mkdir -p "$HOME/.config/"{hypr,omarchy} "$HOME/.local/bin" "$HOME/.pi/agent/sessions"
 printf 'stock loader' >"$HOME/.config/hypr/hyprland.lua"
@@ -72,7 +76,25 @@ cp "$OMARCHY_PATH/config/omarchy/shell.json" "$bad/.config/omarchy/"
 if HOME="$bad" RESTIC_PASSWORD=wrong "$setup" --skip-wallpaper &>"$tmp/bad.log"; then exit 1; fi
 cmp "$OMARCHY_PATH/config/omarchy/shell.json" "$bad/.config/omarchy/shell.json"
 [[ ! -e $bad/.local/bin && ! -e $bad/.ssh ]]
+brave=$HOME/.config/BraveSoftware/Brave-Origin
+mkdir -p "$brave/Default"
+printf '%s\n' '{"browser":{"custom_chrome_frame":false}}' >"$brave/Default/Preferences"
 "$setup" >"$tmp/first.log"
+grep -Fxq 'omarchy default browser brave-origin' "$TEST_LOG"
+ids=(ghmbeldphafepmbegfdlkpapadhbakde elkdfophogmfbiffkgjpomjajihklnmk)
+for id in "${ids[@]}"; do
+  registration="$brave/External Extensions/$id.json"
+  [[ -f $registration && ! -L $registration ]]
+  jq -e '. == {external_update_url:"https://clients2.google.com/service/update2/crx"}' "$registration" >/dev/null
+done
+[[ ! -L $brave/Default/Preferences && ! -L $brave/'Local State' ]]
+jq -e --arg pass "${ids[0]}" --arg dimly "${ids[1]}" '
+  .extensions.pinned_extensions == [$pass, $dimly] and .browser.custom_chrome_frame == false and
+  .credentials_enable_service == false and .default_search_provider_data.template_url_data.url == "https://kagi.com/search?q={searchTerms}"' \
+  "$brave/Default/Preferences" >/dev/null
+jq -e '.brave.tabs.compact_horizontal_tabs' "$brave/Local State" >/dev/null
+grep -Fxq 'omarchy-subtle-bg generate-rubin-ascension 25' "$TEST_LOG"
+grep -Fxq 'omarchy-subtle-bg start-rubin-ascension 25' "$TEST_LOG"
 [[ ! -L $HOME/.pi && ! -L $HOME/.local/bin ]]
 [[ -e $HOME/.pi/agent/sessions/local && -e $HOME/.local/bin/unrelated ]]
 [[ $(<"$HOME/.config/hypr/hyprland.lua") == 'stock loader' ]]
@@ -98,7 +120,15 @@ runs=("$backups"/*)
 [[ ${#runs[@]} == 1 && -L ${runs[0]}/.zshrc && $(<"${runs[0]}/.config/hypr/bindings.lua") == 'original binding' ]]
 [[ ! -e $HOME/.config/systemd/user/hypr-touchpad-guard.service ]]
 printf 'edited' >"$HOME/.ssh/demo"
+printf '{"custom":true}' >"$brave/Default/Preferences"
+printf '{"changed":true}' >"$brave/Local State"
+printf '{"local":true}' >"$registration"
 "$setup" --skip-wallpaper >"$tmp/second.log"
+jq -e '. == {custom:true}' "$brave/Default/Preferences" >/dev/null
+jq -e '. == {changed:true}' "$brave/Local State" >/dev/null
+jq -e '. == {local:true}' "$registration" >/dev/null
+[[ $(grep -Fxc 'omarchy default browser brave-origin' "$TEST_LOG") == 1 ]]
+[[ $(grep -c '^omarchy-subtle-bg ' "$TEST_LOG") == 2 ]]
 [[ $(<"$HOME/.ssh/demo") == edited ]]
 runs=("$backups"/*)
 [[ ${#runs[@]} == 1 && $(grep -c '^npm ci' "$TEST_LOG") == 1 ]]
@@ -112,13 +142,22 @@ review=$fixture/dotfiles/pi/agent/extensions/pi-diff-review
 mkdir -p "$review"
 printf '{}\n' >"$review/package.json"
 printf '{}\n' >"$review/package-lock.json"
-env -u RESTIC_PASSWORD SIMULATE_TOUCHPAD=1 "$setup" --public --skip-wallpaper >"$tmp/public.log"
+env -u RESTIC_PASSWORD SIMULATE_TOUCHPAD=1 "$setup" --public &>"$tmp/public.log"
 [[ $HOME/.pi/agent/extensions/pi-diff-review -ef $review ]]
 jq -e '.packages == ["other", "./extensions/pi-diff-review"]' "$HOME/.pi/agent/settings.json" >/dev/null
 [[ -x $HOME/.local/share/dotvulpix/bin/hypr-touchpad-guard ]]
 grep -q 'enable hypr-touchpad-guard.service' "$TEST_LOG"
 if SIMULATE_ERROR=1 "$setup" --public --skip-wallpaper &>"$tmp/invalid.log"; then exit 1; fi
 grep -q 'Hyprland reported configuration errors' "$tmp/invalid.log"
+
+# Both installs requested the wallpaper, but uv prepared and rendered it only once.
+[[ $(grep -c '^uv run ' "$TEST_LOG") == 2 ]]
+grep -Fq 'reusing validated v28 cache' "$tmp/public.log"
+# An offline first run must not attempt playback or break the rest of setup.
+rm "$fixture/dotfiles/wallpaper-assets/rubin-portrait-data.js"
+SIMULATE_OFFLINE=1 "$setup" --public --touchpad=on &>"$tmp/offline.log"
+grep -Fq 'Wallpaper unavailable' "$tmp/offline.log"
+[[ $(grep -c '^omarchy-subtle-bg start-' "$TEST_LOG") == 2 ]]
 
 # An older snapshot used absolute checkout paths. Only migrate Pi auth, never executables.
 legacy=$tmp/old/dev/dotvulpix
