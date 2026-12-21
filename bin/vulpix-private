@@ -1,0 +1,579 @@
+#!/usr/bin/env python3
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import hashlib
+import hmac
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import urllib.error
+import urllib.request
+from pathlib import Path
+from typing import Iterable
+
+SCRIPT_PATH = Path(__file__).resolve()
+REPO_ROOT = SCRIPT_PATH.parent.parent
+DEFAULT_PATHS_FILE = REPO_ROOT / "restic" / "backup-paths.txt"
+PROFILE_PATHS = ("~/.config/vulpix/backup-paths.txt", "~/.config/vulpix/exclude.txt")
+BACKUP_PATHS_FILE, EXCLUDE_FILE = (Path(entry).expanduser() for entry in PROFILE_PATHS)
+RESTIC_TAG = "dotvulpix-private"
+RESTIC_PREFIX = "dotvulpix-restic"
+COMMENT_HEADER = "# Private paths backed up with restic. Use ~/... paths only.\n"
+
+
+def eprint(*args: object) -> None:
+    print(*args, file=sys.stderr)
+
+
+def fail(message: str, code: int = 1) -> "None":
+    eprint(f"error: {message}")
+    raise SystemExit(code)
+
+
+def run(cmd: list[str], *, env: dict[str, str] | None = None, capture_output: bool = False, check: bool = True) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        cmd,
+        env=env,
+        text=True,
+        capture_output=capture_output,
+        check=check,
+    )
+
+
+def require_restic() -> None:
+    if shutil.which("restic") is None:
+        fail("restic is not installed or not on PATH")
+
+
+def load_entries() -> list[str]:
+    for path in (BACKUP_PATHS_FILE, EXCLUDE_FILE):
+        validate_private_path(path)
+    source = BACKUP_PATHS_FILE if BACKUP_PATHS_FILE.exists() else DEFAULT_PATHS_FILE
+    entries: list[str] = []
+    for raw_line in source.read_text().splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        manifest_path(line)
+        entries.append(line)
+    return entries
+
+
+def save_entries(entries: Iterable[str]) -> None:
+    unique_sorted = sorted(set(entries))
+    content = COMMENT_HEADER + "\n" + "\n".join(unique_sorted)
+    if unique_sorted:
+        content += "\n"
+    validate_private_path(BACKUP_PATHS_FILE)
+    BACKUP_PATHS_FILE.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode="w", dir=BACKUP_PATHS_FILE.parent, delete=False) as temp:
+        temp.write(content)
+    os.replace(temp.name, BACKUP_PATHS_FILE)
+
+
+def normalize_user_path(input_path: str) -> tuple[Path, str]:
+    raw = Path(input_path).expanduser()
+    absolute = Path(os.path.abspath(str(raw)))
+    home = Path.home().resolve()
+
+    try:
+        rel = absolute.relative_to(home)
+    except ValueError:
+        fail(f"path must be inside your home directory: {absolute}")
+
+    logical = "~" if not rel.parts else f"~/{rel.as_posix()}"
+    return absolute, logical
+
+
+def manifest_path(entry: str) -> Path:
+    relative = entry.removeprefix("~/")
+    if (not entry.startswith("~/") or not Path(relative).parts or Path(relative).is_absolute()
+            or ".." in Path(relative).parts or any(c in entry for c in "\n\r*?[")):
+        fail(f"expected a literal path below ~/: {entry!r}")
+    result = Path.home() / relative
+    if any(result == path or result in path.parents for path in (BACKUP_PATHS_FILE, EXCLUDE_FILE)):
+        fail(f"backup policy is already included automatically: {entry}")
+    return result
+
+
+def validate_private_path(path: Path) -> None:
+    home = Path.home().resolve()
+    resolved = path.resolve()
+    if path == Path.home() / ".gitconfig":
+        fail("use ~/.gitconfig.local for private Git settings")
+    if home not in resolved.parents:
+        fail(f"path must stay inside your home directory: {path}")
+    if (resolved == REPO_ROOT or REPO_ROOT in resolved.parents or resolved in REPO_ROOT.parents
+            or REPO_ROOT in path.parents):
+        fail(f"refusing to mix private state with the dotvulpix checkout: {path}")
+    if path.is_symlink():
+        fail(f"use the actual private path rather than a symlink: {path}")
+
+
+def access_keys(env: dict[str, str]) -> tuple[str, str]:
+    # Never mix a partially configured R2 key pair with unrelated AWS credentials.
+    if env.get("R2_ACCESS_KEY") or env.get("R2_SECRET_ACCESS_KEY"):
+        return env.get("R2_ACCESS_KEY", ""), env.get("R2_SECRET_ACCESS_KEY", "")
+    return env.get("AWS_ACCESS_KEY_ID", ""), env.get("AWS_SECRET_ACCESS_KEY", "")
+
+def missing_required_env(*, require_restic_credentials: bool = True) -> list[str]:
+    env = os.environ.copy()
+
+    account_id = env.get("R2_ACCOUNT_ID")
+    bucket_name = env.get("R2_BUCKET_NAME")
+    access_key, secret_key = access_keys(env)
+    restic_password = env.get("RESTIC_PASSWORD")
+    restic_password_file = env.get("RESTIC_PASSWORD_FILE")
+
+    missing = []
+    if not account_id:
+        missing.append("R2_ACCOUNT_ID")
+    if not bucket_name:
+        missing.append("R2_BUCKET_NAME")
+    if not access_key:
+        missing.append("R2_ACCESS_KEY or AWS_ACCESS_KEY_ID")
+    if not secret_key:
+        missing.append("R2_SECRET_ACCESS_KEY or AWS_SECRET_ACCESS_KEY")
+    if require_restic_credentials and not restic_password and not restic_password_file:
+        missing.append("RESTIC_PASSWORD or RESTIC_PASSWORD_FILE")
+    return missing
+
+
+def ensure_required_env(*, require_restic_credentials: bool = True) -> dict[str, str]:
+    env = os.environ.copy()
+    missing = missing_required_env(require_restic_credentials=require_restic_credentials)
+    if missing:
+        fail("missing required environment variables: " + ", ".join(missing))
+
+    if require_restic_credentials and env.get("RESTIC_PASSWORD_FILE"):
+        if env.get("RESTIC_PASSWORD"):
+            fail("set only one of RESTIC_PASSWORD and RESTIC_PASSWORD_FILE")
+        if not os.access(env["RESTIC_PASSWORD_FILE"], os.R_OK):
+            fail("RESTIC_PASSWORD_FILE is not readable")
+    account_id = env.get("R2_ACCOUNT_ID")
+    bucket_name = env.get("R2_BUCKET_NAME")
+    access_key, secret_key = access_keys(env)
+    env["AWS_ACCESS_KEY_ID"] = access_key
+    env["AWS_SECRET_ACCESS_KEY"] = secret_key
+    env.setdefault("AWS_DEFAULT_REGION", "auto")
+    env.setdefault(
+        "RESTIC_REPOSITORY",
+        f"s3:https://{account_id}.r2.cloudflarestorage.com/{bucket_name}/{RESTIC_PREFIX}",
+    )
+    env.setdefault("R2_ENDPOINT", f"https://{account_id}.r2.cloudflarestorage.com")
+    return env
+
+
+def _r2_host(env: dict[str, str]) -> str:
+    return f"{env['R2_ACCOUNT_ID']}.r2.cloudflarestorage.com"
+
+
+def _sha256_hex(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _sign(key: bytes, msg: str) -> bytes:
+    return hmac.new(key, msg.encode("utf-8"), hashlib.sha256).digest()
+
+
+def _aws_v4_headers(env: dict[str, str], method: str, canonical_uri: str, payload: bytes) -> dict[str, str]:
+    access_key = env["AWS_ACCESS_KEY_ID"]
+    secret_key = env["AWS_SECRET_ACCESS_KEY"]
+    region = env.get("AWS_DEFAULT_REGION", "auto")
+    service = "s3"
+    host = _r2_host(env)
+    timestamp = dt.datetime.now(dt.UTC)
+    amz_date = timestamp.strftime("%Y%m%dT%H%M%SZ")
+    date_stamp = timestamp.strftime("%Y%m%d")
+    payload_hash = _sha256_hex(payload)
+
+    canonical_headers = (
+        f"host:{host}\n"
+        f"x-amz-content-sha256:{payload_hash}\n"
+        f"x-amz-date:{amz_date}\n"
+    )
+    signed_headers = "host;x-amz-content-sha256;x-amz-date"
+    canonical_request = "\n".join(
+        [
+            method,
+            canonical_uri,
+            "",
+            canonical_headers,
+            signed_headers,
+            payload_hash,
+        ]
+    )
+    credential_scope = f"{date_stamp}/{region}/{service}/aws4_request"
+    string_to_sign = "\n".join(
+        [
+            "AWS4-HMAC-SHA256",
+            amz_date,
+            credential_scope,
+            _sha256_hex(canonical_request.encode("utf-8")),
+        ]
+    )
+
+    signing_key = _sign(("AWS4" + secret_key).encode("utf-8"), date_stamp)
+    signing_key = hmac.new(signing_key, region.encode("utf-8"), hashlib.sha256).digest()
+    signing_key = hmac.new(signing_key, service.encode("utf-8"), hashlib.sha256).digest()
+    signing_key = hmac.new(signing_key, b"aws4_request", hashlib.sha256).digest()
+    signature = hmac.new(signing_key, string_to_sign.encode("utf-8"), hashlib.sha256).hexdigest()
+
+    authorization = (
+        "AWS4-HMAC-SHA256 "
+        f"Credential={access_key}/{credential_scope}, "
+        f"SignedHeaders={signed_headers}, "
+        f"Signature={signature}"
+    )
+
+    return {
+        "Host": host,
+        "x-amz-content-sha256": payload_hash,
+        "x-amz-date": amz_date,
+        "Authorization": authorization,
+    }
+
+
+def _r2_bucket_request(env: dict[str, str], method: str, bucket_name: str) -> tuple[int, str]:
+    payload = b""
+    canonical_uri = f"/{bucket_name}"
+    url = f"https://{_r2_host(env)}{canonical_uri}"
+    headers = _aws_v4_headers(env, method, canonical_uri, payload)
+    request = urllib.request.Request(url, data=payload if method != "HEAD" else None, method=method, headers=headers)
+    try:
+        with urllib.request.urlopen(request) as response:
+            body = response.read().decode("utf-8", errors="replace")
+            return response.status, body
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="replace")
+        return exc.code, body
+
+
+def ensure_bucket_exists(env: dict[str, str]) -> None:
+    bucket_name = env["R2_BUCKET_NAME"]
+    status, _ = _r2_bucket_request(env, "HEAD", bucket_name)
+    if status == 200:
+        print(f"R2 bucket exists: {bucket_name}")
+        return
+    if status not in {404, 403}:
+        fail(f"unexpected response while checking R2 bucket {bucket_name}: HTTP {status}")
+
+    print(f"R2 bucket does not exist yet. Creating: {bucket_name}")
+    create_status, create_body = _r2_bucket_request(env, "PUT", bucket_name)
+    if create_status in {200, 201}:
+        print(f"R2 bucket created: {bucket_name}")
+        return
+    if create_status == 409:
+        print(f"R2 bucket already exists: {bucket_name}")
+        return
+
+    details = create_body.strip() or f"HTTP {create_status}"
+    fail(f"failed to create R2 bucket {bucket_name}: {details}")
+
+
+def ensure_repo_initialized(env: dict[str, str], *, auto_init: bool = False) -> None:
+    probe = run(["restic", "snapshots", "--tag", RESTIC_TAG], env=env, capture_output=True, check=False)
+    if probe.returncode == 0:
+        return
+
+    combined = (probe.stdout or "") + (probe.stderr or "")
+    missing_repo_markers = [
+        "Is there a repository at the following location?",
+        "unable to open config file",
+        "No such file or directory",
+        "The backend does not contain a valid restic repository",
+    ]
+    if auto_init and any(marker in combined for marker in missing_repo_markers):
+        print("Restic repository does not exist yet. Initializing it now...")
+        run(["restic", "init"], env=env)
+        return
+
+    if any(marker in combined for marker in missing_repo_markers):
+        fail(
+            "restic repository is not initialized yet. Create the R2 bucket first, then run `vulpix-private init`."
+        )
+
+    fail(combined.strip() or "failed to contact restic repository")
+
+
+def build_absolute_backup_list(entries: Iterable[str]) -> list[str]:
+    absolute_paths: list[str] = []
+    for entry in entries:
+        expanded = manifest_path(entry)
+        if not expanded.exists():
+            print(f"warning: skipping missing path {entry}")
+            continue
+        # Old installs still have ~/.pi pointing into this checkout. Permit only
+        # reading this ignored file, not restoring or backing up the entire tree.
+        legacy_auth = REPO_ROOT / "dotfiles/pi/agent/auth.json"
+        if not (entry == "~/.pi/agent/auth.json" and expanded.resolve() == legacy_auth):
+            validate_private_path(expanded)
+        absolute_paths.append(str(expanded))
+    return absolute_paths
+
+
+def command_add(args: argparse.Namespace) -> int:
+    target = Path(args.path).expanduser()
+    if not target.exists():
+        fail(f"path does not exist: {target}")
+
+    absolute, logical = normalize_user_path(args.path)
+
+    validate_private_path(absolute)
+    manifest_path(logical)
+
+    entries = load_entries()
+    if logical in entries:
+        print(f"already tracked: {logical}")
+        return 0
+
+    entries.append(logical)
+    save_entries(entries)
+    print(f"added: {logical}")
+    print("next: run `vulpix-private backup` to upload the current state")
+    return 0
+
+
+def command_list(_args: argparse.Namespace) -> int:
+    entries = load_entries()
+    if not entries:
+        print("No restic-backed private paths are configured yet.")
+        return 0
+
+    for entry in entries:
+        print(entry)
+    return 0
+
+
+def command_ensure_bucket(_args: argparse.Namespace) -> int:
+    env = ensure_required_env(require_restic_credentials=False)
+    ensure_bucket_exists(env)
+    return 0
+
+
+def command_init(_args: argparse.Namespace) -> int:
+    require_restic()
+    env = ensure_required_env()
+    ensure_bucket_exists(env)
+    ensure_repo_initialized(env, auto_init=True)
+    print("restic repository is ready")
+    return 0
+
+
+def command_backup(_args: argparse.Namespace) -> int:
+    require_restic()
+    env = ensure_required_env()
+    ensure_repo_initialized(env, auto_init=False)
+
+    entries = load_entries()
+    if not entries:
+        fail("no backup paths configured")
+
+    absolute_paths = build_absolute_backup_list(entries)
+    if not absolute_paths:
+        fail("no configured backup paths currently exist on disk")
+
+    # Explicit snapshot roots let a fresh machine recover its private policy first.
+    for path in (BACKUP_PATHS_FILE, EXCLUDE_FILE):
+        if path.is_file():
+            absolute_paths.append(str(path))
+
+    cmd = ["restic", "backup", "--tag", RESTIC_TAG]
+    if EXCLUDE_FILE.exists():
+        cmd.extend(["--exclude-file", str(EXCLUDE_FILE)])
+    run([*cmd, "--", *absolute_paths], env=env)
+    return 0
+
+
+def pick_latest_snapshot(env: dict[str, str]) -> dict:
+    result = subprocess.run(
+        ["restic", "snapshots", "--json", "--tag", RESTIC_TAG],
+        env=env, text=True, stdout=subprocess.PIPE, check=True,
+    )
+    snapshots = json.loads(result.stdout)
+    if not snapshots:
+        fail(f"no snapshots found with tag {RESTIC_TAG}")
+    # Compare instants, not strings with different time-zone offsets.
+    return max(snapshots, key=lambda item: dt.datetime.fromisoformat(item["time"]))
+
+
+def copy_missing_only(src: Path, dst: Path, *, overwrite: bool) -> None:
+    if not src.exists() and not src.is_symlink():
+        return
+
+    if src.is_dir() and not src.is_symlink():
+        if dst.is_symlink() or (dst.exists() and not dst.is_dir()):
+            if not overwrite:
+                print(f"skip existing: {dst}")
+                return
+            dst.unlink()
+        if not dst.exists():
+            dst.mkdir(mode=0o700, parents=True)
+            shutil.copystat(src, dst, follow_symlinks=False)
+        for child in src.iterdir():
+            copy_missing_only(child, dst / child.name, overwrite=overwrite)
+        return
+
+    if dst.exists() or dst.is_symlink():
+        if not overwrite:
+            print(f"skip existing: {dst}")
+            return
+        if dst.is_dir() and not dst.is_symlink():
+            fail(f"will not replace directory with file: {dst}")
+        dst.unlink()
+
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if src.is_symlink():
+        os.symlink(os.readlink(src), dst)
+    else:
+        shutil.copy2(src, dst, follow_symlinks=False)
+
+
+def command_restore(args: argparse.Namespace) -> int:
+    require_restic()
+    env = ensure_required_env()
+    snapshot = pick_latest_snapshot(env)
+    # Never replace local policy, even during an explicit data overwrite.
+    policy = [entry for entry in PROFILE_PATHS
+              if any(root.endswith(entry[1:]) for root in snapshot.get("paths", []))]
+    if policy:
+        restore_entries(env, snapshot, policy, overwrite=False)
+    return restore_entries(env, snapshot, load_entries(), overwrite=args.overwrite)
+
+
+def restore_entries(env: dict[str, str], snapshot: dict, entries: Iterable[str], *, overwrite: bool) -> int:
+    roots = snapshot.get("paths", [])
+    matches: dict[Path, str] = {}
+    matched_any = False
+    for entry in entries:
+        dest = Path(entry).expanduser() if entry in PROFILE_PATHS else manifest_path(entry)
+        # Only consider explicit backup roots, never matching names buried in Documents.
+        suffix = entry[1:]
+        found = [p for p in roots if p.endswith(suffix)]
+        if not found and entry == "~/.pi/agent/auth.json":
+            # Snapshots from the old whole-~/.pi symlink used the checkout path.
+            found = [p for p in roots if p.endswith("/dotvulpix/dotfiles/pi/agent/auth.json")]
+        if not found:
+            print(f"warning: no path found in snapshot for {entry}")
+            continue
+        if len(found) != 1 or not Path(found[0]).is_absolute() or ".." in Path(found[0]).parts:
+            fail(f"ambiguous or unsafe snapshot root for {entry}")
+        matched_any = True
+        if not overwrite and (dest.is_file() or dest.is_symlink()):
+            print(f"skip existing: {entry}")
+            continue
+        validate_private_path(dest)
+        matches[dest] = found[0]
+
+    if not matched_any:
+        fail("none of the configured paths were present in the latest snapshot")
+    if not matches:
+        return 0
+
+    os.umask(0o077)
+    # Documents can exceed /tmp (often tmpfs). Stage privately on the home volume.
+    with tempfile.TemporaryDirectory(prefix=".dotvulpix-restore-", dir=Path.home()) as stage:
+        cmd = ["restic", "restore", snapshot["id"], "--target", stage]
+        for stored in matches.values():
+            cmd.extend(["--include", stored])
+        run(cmd, env=env)
+        for dest, stored in matches.items():
+            source = Path(stage) / stored.lstrip("/")
+            if not source.exists() and not source.is_symlink():
+                fail(f"missing restored path: {dest}")
+            if dest in (BACKUP_PATHS_FILE, EXCLUDE_FILE) and (source.is_symlink() or not source.is_file()):
+                fail("expected a regular file for backup policy")
+            validate_private_path(dest)
+            print(f"restoring ~/{dest.relative_to(Path.home())}")
+            copy_missing_only(source, dest, overwrite=overwrite)
+    return 0
+
+
+def command_check_env(_args: argparse.Namespace) -> int:
+    ensure_required_env()
+    load_entries()
+    return 0
+
+
+def command_doctor(_args: argparse.Namespace) -> int:
+    print(f"repo root: {REPO_ROOT}")
+    print(f"backup paths file: {BACKUP_PATHS_FILE if BACKUP_PATHS_FILE.exists() else DEFAULT_PATHS_FILE}")
+    print(f"exclude file: {EXCLUDE_FILE}")
+    print(f"configured paths: {len(load_entries())}")
+    print(f"restic installed: {'yes' if shutil.which('restic') else 'no'}")
+
+    missing_r2 = missing_required_env(require_restic_credentials=False)
+    missing_restic = missing_required_env(require_restic_credentials=True)
+    bucket_env_ok = not missing_r2
+    restic_creds_ok = not missing_restic
+    env = ensure_required_env(require_restic_credentials=False) if bucket_env_ok else None
+
+    status = None
+    if env is not None:
+        status, _ = _r2_bucket_request(env, "HEAD", env["R2_BUCKET_NAME"])
+        if status == 200:
+            print(f"r2 bucket: ok ({env['R2_BUCKET_NAME']})")
+        elif status in {403, 404}:
+            print(f"r2 bucket: missing or inaccessible ({env['R2_BUCKET_NAME']}, HTTP {status})")
+        else:
+            print(f"r2 bucket: unexpected HTTP {status} ({env['R2_BUCKET_NAME']})")
+
+    print(f"r2 env: {'ok' if bucket_env_ok else 'missing'}")
+    print(f"restic password env: {'ok' if restic_creds_ok else 'missing'}")
+    if missing_r2:
+        print("missing R2 env: " + ", ".join(missing_r2))
+    elif missing_restic:
+        print("missing Restic env: " + ", ".join(sorted(set(missing_restic) - set(missing_r2))))
+    return 0 if restic_creds_ok and bucket_env_ok and status == 200 and shutil.which("restic") else 1
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="Manage dotvulpix private state with restic")
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    add_parser = subparsers.add_parser("add", help="Add a home-relative path to the restic manifest")
+    add_parser.add_argument("path", help="Path to add, e.g. ~/.ssh")
+    add_parser.set_defaults(func=command_add)
+
+    list_parser = subparsers.add_parser("list", help="List tracked private paths")
+    list_parser.set_defaults(func=command_list)
+
+    ensure_bucket_parser = subparsers.add_parser("ensure-bucket", help="Ensure the configured R2 bucket exists")
+    ensure_bucket_parser.set_defaults(func=command_ensure_bucket)
+
+    init_parser = subparsers.add_parser("init", help="Ensure the bucket exists and initialize the restic repository if needed")
+    init_parser.set_defaults(func=command_init)
+
+    backup_parser = subparsers.add_parser("backup", help="Backup configured private paths to restic")
+    backup_parser.set_defaults(func=command_backup)
+
+    restore_parser = subparsers.add_parser("restore", help="Restore configured private paths from the latest restic snapshot")
+    restore_parser.add_argument("--overwrite", action="store_true", help="Overwrite existing files instead of skipping them")
+    restore_parser.set_defaults(func=command_restore)
+
+    check_parser = subparsers.add_parser("check-env", help="Validate credentials are set without contacting R2")
+    check_parser.set_defaults(func=command_check_env)
+    doctor_parser = subparsers.add_parser("doctor", help="Show environment and tool readiness")
+    doctor_parser.set_defaults(func=command_doctor)
+
+    return parser
+
+
+def main() -> int:
+    parser = build_parser()
+    args = parser.parse_args()
+    try:
+        return args.func(args)
+    except subprocess.CalledProcessError as exc:
+        fail(f"restic {exc.cmd[1]} failed (exit {exc.returncode})")
+    except OSError as exc:
+        fail(str(exc))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# Hold logind block inhibitors while Omarchy Stay Awake is enabled.
+#
+# Omarchy's bar button only disables idle screensaver/lock via:
+#   ~/.local/state/omarchy/indicators/stay-awake
+# This helper layers real suspend + lid-switch blocking on top of that file
+# without patching Omarchy package files.
+set -euo pipefail
+
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/indicators"
+STATE_FILE="$STATE_DIR/stay-awake"
+WHAT="${DOTVULPIX_STAY_AWAKE_INHIBIT_WHAT:-sleep:idle:handle-lid-switch}"
+WHO="${DOTVULPIX_STAY_AWAKE_INHIBIT_WHO:-dotvulpix}"
+WHY="${DOTVULPIX_STAY_AWAKE_INHIBIT_WHY:-Omarchy stay-awake enabled}"
+
+log() {
+  printf 'dotvulpix-stay-awake-inhibit: %s\n' "$*" >&2
+}
+
+wait_for_state_dir() {
+  mkdir -p "$STATE_DIR"
+  while [[ ! -d $STATE_DIR ]]; do
+    mkdir -p "$STATE_DIR" || true
+    sleep 1
+  done
+}
+
+# Block until stay-awake appears. Prefer inotify; fall back to polling.
+wait_until_enabled() {
+  while [[ ! -f $STATE_FILE ]]; do
+    if command -v inotifywait >/dev/null 2>&1; then
+      inotifywait -q -e create,moved_to,attrib,close_write --include 'stay-awake$' "$STATE_DIR" >/dev/null 2>&1 \
+        || sleep 1
+    else
+      sleep 1
+    fi
+  done
+}
+
+# Hold inhibitors until the stay-awake file is removed (or we are stopped).
+hold_while_enabled() {
+  log "blocking ${WHAT} (${WHY})"
+  # sleep infinity keeps the inhibitor fd open; the inner loop exits when
+  # Stay Awake is toggled off so we release promptly.
+  systemd-inhibit \
+    --what="$WHAT" \
+    --who="$WHO" \
+    --why="$WHY" \
+    --mode=block \
+    bash -c '
+      state="$1"
+      dir="$2"
+      while [[ -f $state ]]; do
+        if command -v inotifywait >/dev/null 2>&1; then
+          inotifywait -q -e delete,moved_from,attrib --include "stay-awake$" "$dir" >/dev/null 2>&1 \
+            || sleep 1
+        else
+          sleep 1
+        fi
+      done
+    ' bash "$STATE_FILE" "$STATE_DIR"
+  log "released inhibitors"
+}
+
+wait_for_state_dir
+log "watching $STATE_FILE"
+
+while true; do
+  wait_until_enabled
+  hold_while_enabled
+done

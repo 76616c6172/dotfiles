@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Keep a Ghostty notes terminal on Omarchy's existing scratchpad.
+set -euo pipefail
+
+if [[ $# -gt 1 || ($# -eq 1 && $1 != --ensure) ]]; then
+  echo "Usage: dotvulpix-scratchpad [--ensure]" >&2
+  exit 2
+fi
+
+# Serialize startup and key presses until a newly launched window is mapped.
+exec 9>"${XDG_RUNTIME_DIR:?}/dotvulpix-scratchpad.lock"
+flock -n 9 || exit 0
+
+workspace=special:scratchpad
+app_id=com.mitchellh.ghostty.obsidian
+
+find_terminal() {
+  hyprctl -j clients | jq -r --arg workspace "$workspace" --arg app_id "$app_id" '
+    [ .[] | select(.class == $app_id or
+        (.workspace.name == $workspace and .class == "com.mitchellh.ghostty")) ]
+    | first | .address // empty'
+}
+
+# Hiding should never launch an application or change the focused window.
+if [[ ${1:-} != --ensure ]] && hyprctl -j monitors | jq -e --arg workspace "$workspace" \
+    'any(.[]; .specialWorkspace.name == $workspace)' >/dev/null; then
+  hyprctl dispatch 'hl.dsp.workspace.toggle_special("scratchpad")'
+  exit 0
+fi
+
+# Existing scratchpad terminals are user-managed: preserve their running session.
+address=$(find_terminal)
+if [[ -z $address ]]; then
+  if [[ ! -d $HOME/.obsidian ]]; then
+    notify-send "Notes scratchpad" "Missing directory: $HOME/.obsidian"
+    exit 1
+  fi
+  uwsm-app -- ghostty --class="$app_id" --working-directory="$HOME/.obsidian" \
+    --window-inherit-working-directory=false -e nvim 9>&- >/dev/null 2>&1 &
+
+  for ((attempt = 0; attempt < 100; attempt++)); do
+    address=$(find_terminal)
+    [[ -n $address ]] && break
+    sleep 0.1
+  done
+  if [[ -z $address ]]; then
+    notify-send "Notes scratchpad" "Ghostty did not open within 10 seconds."
+    exit 1
+  fi
+fi
+
+# Bring back our dedicated terminal if it was moved to a normal workspace.
+hyprctl dispatch "hl.dsp.window.move({ workspace = \"$workspace\", window = \"address:$address\", follow = false })"
+if [[ ${1:-} != --ensure ]]; then
+  hyprctl dispatch 'hl.dsp.workspace.toggle_special("scratchpad")'
+  hyprctl dispatch "hl.dsp.focus({ window = \"address:$address\" })"
+fi

@@ -1,0 +1,218 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Twinkly • V7 Veil Nebula</title>
+  <style>
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: #020308;
+      overflow: hidden;
+    }
+
+    .bg-wrap {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 4s ease;
+    }
+
+    .bg-wrap.visible {
+      opacity: 1;
+    }
+
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .variant-label {
+      position: fixed;
+      bottom: 10px;
+      right: 14px;
+      font: 9.5px/1 system-ui, -apple-system, sans-serif;
+      color: rgba(170,175,190,0.28);
+      pointer-events: none;
+      z-index: 10;
+      letter-spacing: 0.4px;
+      text-transform: lowercase;
+    }
+  </style>
+</head>
+<body>
+  <div class="bg-wrap" id="bgWrap">
+    <canvas id="bg"></canvas>
+  </div>
+  <div class="variant-label">v7 • veil nebula focus</div>
+
+  <script>
+    const wrap = document.getElementById('bgWrap');
+    const canvas = document.getElementById('bg');
+    const ctx = canvas.getContext('2d');
+
+    let w = 0;
+    let h = 0;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    const stars = [];
+    const STAR_COUNT = 340;
+
+    const curves = [
+      { colorA: [12,28,78],   colorB: [92,118,198], cp: [0.12, 0.22, 0.81, 0.68] },
+      { colorA: [8,72,94],    colorB: [68,198,172], cp: [0.18, 0.65, 0.79, 0.33] },
+      { colorA: [58,31,86],   colorB: [168,74,182], cp: [0.24, 0.18, 0.66, 0.79] },
+      { colorA: [19,54,91],   colorB: [108,162,235], cp: [0.08, 0.48, 0.88, 0.52] },
+      { colorA: [72,29,64],   colorB: [195,88,139], cp: [0.28, 0.72, 0.71, 0.27] },
+      { colorA: [14,61,77],   colorB: [72,185,195], cp: [0.35, 0.29, 0.64, 0.74] }
+    ];
+
+    function mulberry32(seed) {
+      return function() {
+        let t = seed += 0x6D2B79F5;
+        t = Math.imul(t ^ t >>> 15, t | 1);
+        t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+        return ((t ^ t >>> 14) >>> 0) / 4294967296;
+      };
+    }
+
+    let rand = mulberry32(20260518);
+
+    function random(min, max) {
+      return rand() * (max - min) + min;
+    }
+
+    function resize() {
+      w = window.innerWidth;
+      h = window.innerHeight;
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function makeStars() {
+      stars.length = 0;
+      rand = mulberry32(20260518);
+
+      for (let i = 0; i < STAR_COUNT; i++) {
+        const bright = rand() > 0.9;
+        const blinker = rand() > 0.65;
+
+        stars.push({
+          x: random(0, w),
+          y: random(0, h),
+          r: bright ? random(0.55, 0.95) : random(0.15, 0.48),
+          baseAlpha: bright ? random(0.15, 0.38) : random(0.022, 0.13),
+
+          // Stars are very quiet background sparkles
+          rate1: blinker ? random(0.07, 0.19) : random(0.01, 0.04),
+          rate2: random(0.003, 0.014),
+          sharpness: random(0.8, 1.6),
+          minLight: random(0.35, 0.72),
+          twinkleAmount: blinker ? random(0.12, 0.28) : random(0.03, 0.11),
+          phase1: random(0, Math.PI * 2),
+          phase2: random(0, Math.PI * 2),
+
+          driftAmp: random(0.02, 0.14),
+          driftRate: random(0.002, 0.009)
+        });
+      }
+    }
+
+    function rgba(rgb, a) {
+      return `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${a})`;
+    }
+
+    function drawCurves(t) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+
+      for (let i = 0; i < curves.length; i++) {
+        const c = curves[i];
+        const phase = t * 0.0000038 + i * 2.6;
+
+        const x1 = 0;
+        const y1 = h * (0.2 + 0.6 * ((Math.sin(phase) + 1) / 2));
+        const x2 = w;
+        const y2 = h * (0.2 + 0.6 * ((Math.cos(phase * 1.3) + 1) / 2));
+
+        const cp1x = w * c.cp[0];
+        const cp1y = h * c.cp[1];
+        const cp2x = w * c.cp[2];
+        const cp2y = h * c.cp[3];
+
+        const grad = ctx.createLinearGradient(x1, y1, x2, y2);
+        grad.addColorStop(0, rgba(c.colorA, 0.006));
+        grad.addColorStop(0.5, rgba(c.colorB, 0.019));
+        grad.addColorStop(1, rgba(c.colorA, 0.004));
+
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = 96;
+        ctx.lineCap = 'round';
+        ctx.filter = 'blur(66px)';
+
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, x2, y2);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+      ctx.filter = 'none';
+    }
+
+    function drawStars(t) {
+      const seconds = t / 1000;
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+
+      for (const s of stars) {
+        const slow = (Math.sin(seconds * s.rate1 + s.phase1) + 1) / 2;
+        const drift = (Math.sin(seconds * s.rate2 + s.phase2) + 1) / 2;
+        const pulse = Math.pow(slow, s.sharpness);
+        const level = s.minLight + s.twinkleAmount * pulse * (0.72 + 0.28 * drift);
+        const alpha = Math.min(0.82, s.baseAlpha * level);
+
+        if (alpha < 0.004) continue;
+
+        const x = s.x + Math.sin(seconds * s.driftRate + s.phase2) * s.driftAmp;
+        const y = s.y + Math.cos(seconds * s.driftRate * 0.8 + s.phase1) * s.driftAmp;
+
+        ctx.beginPath();
+        ctx.fillStyle = `rgba(205,218,255,${alpha})`;
+        ctx.arc(x, y, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+
+    function frame(t) {
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = '#020308';
+      ctx.fillRect(0, 0, w, h);
+
+      drawCurves(t);
+      drawStars(t);
+
+      requestAnimationFrame(frame);
+    }
+
+    resize();
+    makeStars();
+    requestAnimationFrame(frame);
+
+    window.addEventListener('resize', () => {
+      resize();
+      makeStars();
+    });
+
+    setTimeout(() => {
+      wrap.classList.add('visible');
+    }, 700);
+  </script>
+</body>
+</html>

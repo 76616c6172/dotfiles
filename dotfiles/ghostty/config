@@ -1,0 +1,91 @@
+# Dynamic theme colors
+config-file = ?"~/.local/state/omarchy/current/theme/ghostty.conf"
+
+# Font
+font-family = "Maple Mono NF"
+font-style = Regular
+font-size = 9
+
+# Window
+window-padding-x = 8
+window-padding-y = 10
+confirm-close-surface=false
+resize-overlay = never
+
+# Cursor styling
+cursor-style = "block"
+cursor-style-blink = true
+shell-integration-features = no-cursor
+
+# Other
+copy-on-select = clipboard
+bell-features = false
+
+# Keyboard bindings
+keybind = f11=toggle_fullscreen
+keybind = shift+insert=paste_from_clipboard
+keybind = ctrl+shift+v=paste_from_clipboard
+keybind = control+insert=copy_to_clipboard
+# Send Shift+Enter as CSI-u so TUIs can distinguish it from Enter.
+keybind = shift+enter=csi:13;2u
+# Legacy encoding sends Alt+Shift+Enter the same as Alt+Enter; send CSI-u so tmux can match M-S-Enter.
+keybind = alt+shift+enter=csi:13;4u
+keybind = super+control+shift+alt+arrow_down=resize_split:down,100
+keybind = super+control+shift+alt+arrow_up=resize_split:up,100
+keybind = super+control+shift+alt+arrow_left=resize_split:left,100
+keybind = super+control+shift+alt+arrow_right=resize_split:right,100
+keybind = ctrl+1=goto_tab:1
+keybind = ctrl+2=goto_tab:2
+keybind = ctrl+3=goto_tab:3
+keybind = ctrl+4=goto_tab:4
+keybind = ctrl+5=goto_tab:5
+keybind = ctrl+6=goto_tab:6
+keybind = ctrl+7=goto_tab:7
+keybind = ctrl+8=goto_tab:8
+keybind = ctrl+9=goto_tab:9
+keybind = ctrl+t=new_tab
+keybind = ctrl+shift+h=goto_split:left
+keybind = ctrl+shift+j=goto_split:down
+keybind = ctrl+shift+k=goto_split:up
+keybind = ctrl+shift+l=goto_split:right
+keybind = ctrl+shift+s=new_split:down
+keybind = ctrl+shift+o=new_split:right
+
+# Tab config
+gtk-wide-tabs = false
+gtk-custom-css = ~/.config/ghostty/small-tabs.css
+
+# Slowdown mouse scrolling
+#mouse-scroll-multiplier = 0.20
+
+# Theme: Nox Oscura
+background = #131419
+# Match Foot: Omarchy 4 disabled blur, so 0.80 showed the wallpaper through.
+background-opacity = 0.80
+foreground = #E6E6E6
+cursor-color = #EAEC8A
+cursor-text = #131419
+selection-background = #232323
+selection-foreground = #E6E6E6
+
+palette = 0=#2C2C31
+palette = 1=#D84F68
+palette = 2=#4EBE96
+palette = 3=#E6E7A3
+palette = 4=#479FFA
+palette = 5=#6E678E
+palette = 6=#54C0A3
+palette = 7=#E6E6E6
+palette = 8=#6A7782
+palette = 9=#FF5C5C
+palette = 10=#5AD6AD
+palette = 11=#EAEC8A
+palette = 12=#6BB5FF
+palette = 13=#9487B9
+palette = 14=#6DD8BE
+palette = 15=#FFFFFF
+
+keybind = shift+enter=text:\x1b\r
+
+# Fix general slowness on hyprland (https://github.com/ghostty-org/ghostty/discussions/3224)
+async-backend = epoll

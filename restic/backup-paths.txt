@@ -1,0 +1,9 @@
+# Public defaults only. Set private paths in ~/.config/vulpix/backup-paths.txt.
+
+~/.claude.json
+~/.config/omarchy/shell.json
+~/.gitconfig.local
+~/.gnupg
+~/.pi/agent/auth.json
+~/.secrets
+~/.ssh

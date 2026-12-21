@@ -1,0 +1,132 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Minimal • 07 Subtle Random Walk</title>
+  <style>
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: #000000;
+      overflow: hidden;
+    }
+    .bg-wrap {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 2.2s ease;
+    }
+    .bg-wrap.visible { opacity: 1; }
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .variant-label {
+      position: fixed;
+      bottom: 9px;
+      right: 13px;
+      font: 9px/1 system-ui, sans-serif;
+      color: rgba(160,165,175,0.32);
+      pointer-events: none;
+      z-index: 10;
+      letter-spacing: 0.3px;
+      text-transform: lowercase;
+    }
+  </style>
+</head>
+<body>
+  <div class="bg-wrap" id="bgWrap">
+    <canvas id="bg"></canvas>
+  </div>
+  <div class="variant-label">07 • subtle random walk (least periodic)</div>
+
+  <script>
+    const wrap = document.getElementById('bgWrap');
+    const canvas = document.getElementById('bg');
+    const ctx = canvas.getContext('2d');
+
+    let w = 0, h = 0;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    const stars = [];
+    const STAR_COUNT = 660;
+
+    function resize() {
+      w = window.innerWidth;
+      h = window.innerHeight;
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function makeStars() {
+      stars.length = 0;
+      for (let i = 0; i < STAR_COUNT; i++) {
+        const r = Math.random() * 0.82 + 0.25;
+        stars.push({
+          x: Math.random() * w,
+          y: Math.random() * h,
+          r: r,
+          base: 0.13 + Math.random() * 0.46,   // the "resting" brightness
+          tw: Math.random() * Math.PI * 2,     // used only for slow drift direction
+          speed: 0.009 + Math.random() * 0.018,
+          drift: 0.019 + Math.random() * 0.04,
+          // random walk state
+          target: 0.13 + Math.random() * 0.46,
+          walkSpeed: 0.0008 + Math.random() * 0.0022
+        });
+      }
+    }
+
+    function drawStars() {
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+
+      for (const s of stars) {
+        s.tw += s.speed;
+        s.y -= s.drift * 0.135;
+        if (s.y < -4) s.y = h + 4;
+
+        // very slow random walk toward occasional new targets (least "sine wave" feel)
+        s.base += (s.target - s.base) * s.walkSpeed;
+        // rarely choose a new target (very infrequent, natural "episodes")
+        if (Math.random() < 0.0007) {
+          s.target = 0.11 + Math.random() * 0.53;
+          s.walkSpeed = 0.0007 + Math.random() * 0.0026;
+        }
+
+        // very gentle modulation on top of the walk
+        const alpha = s.base * (0.88 + 0.12 * Math.sin(s.tw * 0.6));
+        ctx.beginPath();
+        ctx.fillStyle = `rgba(255,255,255,${alpha})`;
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function frame() {
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, w, h);
+
+      drawStars();
+
+      requestAnimationFrame(frame);
+    }
+
+    resize();
+    makeStars();
+    requestAnimationFrame(frame);
+
+    window.addEventListener('resize', () => {
+      resize();
+      makeStars();
+    });
+
+    setTimeout(() => wrap.classList.add('visible'), 650);
+  </script>
+</body>
+</html>

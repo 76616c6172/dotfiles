@@ -1,0 +1,10 @@
+#!/bin/bash
+
+# Launch Omarchy presentation commands in Foot without changing the default terminal.
+
+cmd="$*"
+foot_socket="${OMARCHY_FOOT_SOCKET:-${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/foot.sock}"
+if [[ ! -S $foot_socket ]]; then
+  systemctl --user start foot-server.service 2>/dev/null || true
+fi
+exec setsid uwsm-app -- footclient -s "$foot_socket" -a org.omarchy.terminal -T Omarchy -e bash -c "omarchy-show-logo; $cmd; status=\$?; if (( status != 130 )); then omarchy-show-done; fi; exit \$status"

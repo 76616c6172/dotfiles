@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# External commands for tests/setup.sh only. Never call a real privileged command.
+set -euo pipefail
+cmd=${0##*/}
+if [[ -n ${RESTIC_PASSWORD:-}${R2_SECRET_ACCESS_KEY:-}${RESTIC_REPOSITORY:-} ]]; then
+  echo 'Setup leaked private environment to another process' >&2
+  exit 90
+fi
+case "$cmd $*" in
+  'hyprctl -j devices')
+    if [[ ${SIMULATE_TOUCHPAD:-} ]]; then echo '{"mice":[{"name":"sample-touchpad"}]}'; else echo '{"mice":[]}'; fi
+    exit 0
+    ;;
+  'systemctl --user show-environment') exit 0 ;;
+  'hyprctl configerrors') echo "${SIMULATE_ERROR:-}" ;;
+  'omarchy plugin list --json') echo '[{"id":"nox.menu"},{"id":"nox.active-window"},{"id":"nox.battery"}]' ;;
+  'go build '*) touch "${@: -2:1}" ;;
+  'npm ci '*) mkdir -p node_modules ;;
+esac
+printf '%s %s\n' "$cmd" "$*" >>"${TEST_LOG:?}"

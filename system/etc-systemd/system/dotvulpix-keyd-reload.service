@@ -1,0 +1,11 @@
+[Unit]
+Description=Restart keyd after Magic Keyboard hotplug
+After=keyd.service
+# Do not require keyd: restarting it would stop/restart this helper too.
+
+[Service]
+Type=oneshot
+# keyd reload only rebinds already-scanned devices. A restart is
+# needed when inotify missed the USB add.
+ExecStartPre=/usr/bin/sleep 0.4
+ExecStart=/usr/bin/systemctl restart keyd.service

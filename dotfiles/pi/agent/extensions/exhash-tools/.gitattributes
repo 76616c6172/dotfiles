@@ -1,0 +1,5 @@
+# Keep provenance checks stable across Windows/macOS/Linux checkouts.
+engine/Cargo.lock text eol=lf
+engine/Cargo.toml text eol=lf
+engine/src/*.rs text eol=lf
+engine.wasm.gz binary

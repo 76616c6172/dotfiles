@@ -1,0 +1,36 @@
+[pull]
+	ff = only
+[core]
+	editor = nvim
+[color]
+	ui = auto
+[alias]
+	l = "!f() { git log --color=always --graph --pretty=format:'%C(#868F97)%h%C(reset) %C(#54C0A3)%<(14)%ar%C(reset) %C(bold #E6E7A3)%<(12)%an%C(reset) %C(#4EBE96)%d%C(reset) %s' $* | head -n $(( $(tput lines) - 5 )); }; f"
+	s = status
+	d = diff
+	a = add
+	c = commit
+	m = "!f() { git merge --squash \"$1\" && git commit; }; f"
+	cm = commit -m
+	ca = commit --amend
+	co = checkout
+	rs = restore
+	sw = switch
+	sm = switch master
+	n = switch -c
+[commit]
+	template = ~/.git-commit-template
+[init]
+	defaultBranch = master
+[gpg]
+	program = /usr/bin/gpg
+[credential]
+	helper = cache
+[credential "https://github.com"]
+	helper =
+	helper = !/usr/bin/gh auth git-credential
+[credential "https://gist.github.com"]
+	helper =
+	helper = !/usr/bin/gh auth git-credential
+[include]
+	path = ~/.gitconfig.local

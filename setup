@@ -1,0 +1,123 @@
+#!/usr/bin/env bash
+# Run as the desktop user, not through sudo.
+set -Eeuo pipefail
+
+usage() {
+  printf '%s\n' 'Usage: ./setup [--check] [--public] [--touchpad=auto|on|off] [--skip-wallpaper]' \
+    '  --check           Preview locally. No writes, downloads, sudo or R2 access.' \
+    '  --public          Do not restore private state (default: restore missing files).' \
+    '  --touchpad=auto   Enable the typing guard for one touchpad (grants input group).' \
+    '  --skip-wallpaper  Skip the large initial animated wallpaper render.'
+}
+
+die() {
+  printf 'setup: %s\n' "$*" >&2
+  exit 1
+}
+log() { printf '==> %s\n' "$*"; }
+
+check=false
+restore=true
+wallpaper=true
+touchpad=auto
+for arg in "$@"; do
+  case $arg in
+    --check) check=true ;;
+    --public) restore=false ;;
+    --skip-wallpaper) wallpaper=false ;;
+    --touchpad=auto | --touchpad=on | --touchpad=off) touchpad=${arg#*=} ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      usage >&2
+      die "Unknown option: $arg"
+      ;;
+  esac
+done
+
+# Don't pass backup credentials to package builds, npm, or desktop processes.
+credentials=(R2_ACCOUNT_ID R2_BUCKET_NAME R2_ACCESS_KEY R2_SECRET_ACCESS_KEY
+  AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN RESTIC_PASSWORD
+  RESTIC_PASSWORD_FILE RESTIC_REPOSITORY RESTIC_PASSWORD_COMMAND)
+export -n "${credentials[@]}"
+root=$(dirname -- "$(realpath -- "${BASH_SOURCE[0]}")")
+omarchy_root=${OMARCHY_PATH:-/usr/share/omarchy}
+state=$HOME/.local/state/dotvulpix
+backup_dir=
+work=
+private() (
+  export "${credentials[@]}"
+  exec "$root/bin/vulpix-private" "$@"
+)
+
+# shellcheck source=install/files.sh
+source "$root/install/files.sh"
+# shellcheck source=install/packages.sh
+source "$root/install/packages.sh"
+# shellcheck source=install/system.sh
+source "$root/install/system.sh"
+# shellcheck source=install/desktop.sh
+source "$root/install/desktop.sh"
+
+[[ $HOME == /* && $HOME != / ]] || die 'Expected an absolute user home.'
+if ! $check; then
+  ((EUID != 0)) || die 'Run as your desktop user, not root.'
+  for tool in omarchy omarchy-shell omarchy-pkg-add-curated pacman sudo hyprctl jq python3 git systemctl gsettings; do
+    command -v "$tool" >/dev/null || die "Missing $tool. Run this from a stock Omarchy desktop."
+  done
+  [[ -f $HOME/.config/hypr/hyprland.lua && -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]] ||
+    die 'Run in an Omarchy 4 Hyprland session with the stock hyprland.lua loader.'
+  hyprctl -j devices >/dev/null
+  systemctl --user show-environment >/dev/null
+fi
+
+if [[ $touchpad == auto ]]; then
+  touchpad=off
+  if hyprctl -j devices 2>/dev/null | jq -e '[.mice[].name | select(test("touchpad"; "i"))] | length == 1' >/dev/null 2>&1; then
+    touchpad=on
+  fi
+fi
+# A plain clone has no private portrait texture. Leave Omarchy's background active.
+if [[ ! -s $root/dotfiles/wallpaper-assets/rubin-portrait-data.js ]]; then wallpaper=false; fi
+log "Touchpad guard: $touchpad (on grants the input group); render wallpaper: $wallpaper"
+collect_links
+validate_sources
+validate_destinations
+if $restore; then
+  log 'Restore missing private files from the latest tagged Restic snapshot'
+  if ! private check-env; then
+    $check || die 'Supply the backup environment first, or use --public.'
+    log 'Private restore is not configured; preview only.'
+  fi
+fi
+
+if $check; then
+  install_packages
+  apply_links
+  configure_git
+  log 'Build Go helpers, install locked Pi dependencies, set up keyd and user services'
+  log 'Set Zsh, Ghostty, Neovim, Nox Oscura, cursors and Omarchy plugins; validate Hyprland'
+  log 'Preview complete. Nothing changed.'
+  exit 0
+fi
+
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+trap 'printf "setup failed at %s:%d; fix the error and rerun ./setup.\n" "${BASH_SOURCE[0]}" "$LINENO" >&2' ERR
+sudo -v
+if $restore; then
+  command -v restic >/dev/null || omarchy pkg add restic
+  restore_private
+fi
+install_packages
+keyd check "$root/system/etc-keyd/default.conf" "$root/system/etc-keyd/magic-keyboard.conf"
+build_helpers
+install_pi_dependencies
+apply_links
+configure_git
+configure_pi
+configure_system
+configure_desktop
+log 'Done. Log out and back in for the new shell, group membership and autostart.'

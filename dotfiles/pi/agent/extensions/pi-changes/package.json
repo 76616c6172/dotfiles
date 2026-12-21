@@ -1,0 +1,23 @@
+{
+  "name": "pi-changes",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A quiet, read-only session changes drawer for Pi",
+  "pi": { "extensions": ["./index.ts"] },
+  "scripts": {
+    "link-host": "node scripts/link-host.mjs",
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "check": "npm run typecheck && npm test"
+  },
+  "dependencies": { "diff": "^8.0.3" },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^6.0.3"
+  }
+}

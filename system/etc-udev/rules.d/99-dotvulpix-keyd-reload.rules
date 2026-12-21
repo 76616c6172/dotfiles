@@ -1,0 +1,3 @@
+# keyd sometimes misses the Magic Keyboard USB add. Restart after the
+# keyboard interface appears so remaps attach.
+ACTION=="add", SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_VENDOR_ID}=="05ac", ENV{ID_MODEL_ID}=="0267|0320", ENV{ID_INPUT_KEYBOARD}=="1", TAG+="systemd", ENV{SYSTEMD_WANTS}+="dotvulpix-keyd-reload.service"

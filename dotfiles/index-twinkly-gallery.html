@@ -1,0 +1,259 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Twinkly Starfield Variations — Choose Your Vibe</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600&amp;display=swap');
+
+    :root {
+      --bg: #0b0c10;
+      --card: #121318;
+      --accent: #a5b4fc;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #0b0c10;
+      color: #c8ccda;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      line-height: 1.5;
+    }
+
+    .header {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 48px 24px 32px;
+      text-align: center;
+    }
+
+    h1 {
+      font-family: 'Space Grotesk', system-ui, sans-serif;
+      font-size: 42px;
+      font-weight: 600;
+      letter-spacing: -0.03em;
+      margin: 0 0 12px;
+      color: #e6e9f2;
+    }
+
+    .subtitle {
+      font-size: 17px;
+      color: #8a8fa8;
+      max-width: 560px;
+      margin: 0 auto;
+    }
+
+    .goal {
+      max-width: 720px;
+      margin: 28px auto 0;
+      padding: 16px 22px;
+      background: rgba(165, 180, 252, 0.06);
+      border: 1px solid rgba(165, 180, 252, 0.12);
+      border-radius: 12px;
+      font-size: 14.2px;
+      color: #a8aec4;
+    }
+
+    .grid {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 0 20px 60px;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      gap: 18px;
+    }
+
+    .card {
+      background: #121318;
+      border: 1px solid #23263a;
+      border-radius: 14px;
+      padding: 20px 20px 18px;
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+
+    .card:hover {
+      transform: translateY(-1px);
+      border-color: #2f334a;
+    }
+
+    .card h3 {
+      margin: 0 0 6px;
+      font-size: 15.5px;
+      font-weight: 600;
+      color: #d2d7ea;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .badge {
+      font-size: 10px;
+      font-weight: 500;
+      padding: 1px 7px 2px;
+      border-radius: 999px;
+      background: rgba(165, 180, 252, 0.12);
+      color: #a5b4fc;
+      letter-spacing: 0.3px;
+    }
+
+    .desc {
+      font-size: 13.4px;
+      color: #9499b3;
+      margin-bottom: 14px;
+      line-height: 1.45;
+    }
+
+    .meta {
+      font-size: 12px;
+      color: #6c7191;
+      margin-bottom: 16px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #1c1f2e;
+      color: #c8ccda;
+      border: 1px solid #2c3046;
+      padding: 7px 14px 8px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      font-weight: 500;
+      text-decoration: none;
+      transition: all 0.1s ease;
+    }
+
+    .btn:hover {
+      background: #23273a;
+      border-color: #3a3f5a;
+      color: #e0e4f5;
+    }
+
+    .btn.primary {
+      background: #272c42;
+      border-color: #4f5a8a;
+    }
+
+    .tips {
+      max-width: 1080px;
+      margin: 30px auto 40px;
+      padding: 0 24px;
+      font-size: 13px;
+      color: #7c819e;
+    }
+
+    .tips ul {
+      margin: 8px 0 0;
+      padding-left: 18px;
+    }
+
+    .footer {
+      text-align: center;
+      padding: 30px 20px 50px;
+      font-size: 12px;
+      color: #555b72;
+    }
+
+    .original {
+      border-color: #2a3a2f;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>twinkly starfields</h1>
+    <p class="subtitle">8 calm space / orbital background variations.<br>Each designed to feel alive yet non-chaotic, with hard-to-predict star breathing.</p>
+
+    <div class="goal">
+      Goal: <strong>flying through space / orbital station vibes</strong> — gentle, visually interesting, no obvious pulsing patterns, nothing stressful. Open a few in separate windows and compare side-by-side or fullscreen.
+    </div>
+  </div>
+
+  <div class="grid">
+
+    <!-- Original -->
+    <div class="card original">
+      <h3>Original Refined <span class="badge">baseline</span></h3>
+      <div class="desc">The starting point: 620 stars, nice mix of blinkers vs steady, seeded deterministic randomness, very subtle individual drift + soft colored light curves.</div>
+      <div class="meta">Best for: balanced “pretty but not trying too hard”.</div>
+      <a class="btn primary" href="index-twinkly.html" target="_blank" rel="noopener">Open original →</a>
+    </div>
+
+    <!-- V1 -->
+    <div class="card">
+      <h3>V1 Gentle Parallax <span class="badge">depth</span></h3>
+      <div class="desc">Three explicit depth layers (far/mid/near) with correlated size, brightness, twinkle speed and drift. Creates real sense of volume as if you’re floating among different distances of stars.</div>
+      <div class="meta">Best for: subtle 3D “I’m in space” feeling without any forward motion.</div>
+      <a class="btn primary" href="index-twinkly-v1-parallax.html" target="_blank" rel="noopener">Open v1 parallax →</a>
+    </div>
+
+    <!-- V2 -->
+    <div class="card">
+      <h3>V2 Ultra-Sparse Calm <span class="badge">meditative</span></h3>
+      <div class="desc">Only 265 stars. Heavily biased tiny, extremely long cycle twinkles (many almost static), minimal drift. The curves are dialed way down. Feels like a quiet, high-altitude night sky.</div>
+      <div class="meta">Best for: least visual noise, maximum serenity, long work sessions.</div>
+      <a class="btn primary" href="index-twinkly-v2-sparse.html" target="_blank" rel="noopener">Open v2 sparse →</a>
+    </div>
+
+    <!-- V3 -->
+    <div class="card">
+      <h3>V3 Dense Cosmic Dust <span class="badge">rich</span></h3>
+      <div class="desc">1080 stars, mostly micro-dots with very low twinkle amplitude. The field feels thick and “dusty” like a real galactic plane, yet because most stars barely breathe it stays calm and non-busy.</div>
+      <div class="meta">Best for: immersive “I’m inside the galaxy” density without chaos.</div>
+      <a class="btn primary" href="index-twinkly-v3-dense.html" target="_blank" rel="noopener">Open v3 dense →</a>
+    </div>
+
+    <!-- V4 -->
+    <div class="card">
+      <h3>V4 Organic Multi-Wave <span class="badge">favorite?</span></h3>
+      <div class="desc">680 stars using three incommensurate sine waves per star (golden-ratio-ish frequencies). The collective fading never quite repeats — it feels organic, alive, and pleasantly unpredictable. Very hard to “see the pattern”.</div>
+      <div class="meta">Best for: maximum visual interest + “alive but chill” quality.</div>
+      <a class="btn primary" href="index-twinkly-v4-organic.html" target="_blank" rel="noopener">Open v4 organic →</a>
+    </div>
+
+    <!-- V5 -->
+    <div class="card">
+      <h3>V5 Gentle Forward Flight <span class="badge">motion</span></h3>
+      <div class="desc">True perspective starfield. Stars have virtual depth (z) and slowly approach the viewer from a slightly off-center focal point. Extremely glacial speed. Gives the genuine sensation of drifting forward through space at orbital velocity.</div>
+      <div class="meta">Best for: “flying through space” feeling you asked for, still calm.</div>
+      <a class="btn primary" href="index-twinkly-v5-forward.html" target="_blank" rel="noopener">Open v5 flight →</a>
+    </div>
+
+    <!-- V6 -->
+    <div class="card">
+      <h3>V6 Slow Orbital Swirl <span class="badge">orbital</span></h3>
+      <div class="desc">Stars perform very large, very slow circular motions around a distant imaginary center that itself drifts gently. Combined with individual twinkles. Feels exactly like you’re on a slowly rotating space station looking out the window.</div>
+      <div class="meta">Best for: pure “orbital station” vibe.</div>
+      <a class="btn primary" href="index-twinkly-v6-orbital.html" target="_blank" rel="noopener">Open v6 orbital →</a>
+    </div>
+
+    <!-- V7 -->
+    <div class="card">
+      <h3>V7 Veil Nebula <span class="badge">atmosphere</span></h3>
+      <div class="desc">Fewer, quieter stars (mostly tiny cool-tinted sparkles) so the main character is six slow, overlapping, very low-opacity colored light veils that breathe. Beautiful soft nebula color washes with almost no obvious star pulsing.</div>
+      <div class="meta">Best for: moody, painterly, “looking out at the nebula” feeling.</div>
+      <a class="btn primary" href="index-twinkly-v7-nebula.html" target="_blank" rel="noopener">Open v7 nebula →</a>
+    </div>
+
+  </div>
+
+  <div class="tips">
+    <strong>Quick tips for picking the perfect one:</strong>
+    <ul>
+      <li>Open 2–3 in separate browser windows and put them side-by-side or full-screen.</li>
+      <li>Let them run for 30–60 seconds — the beauty is in the slow evolution and non-repeating patterns.</li>
+      <li>Look for: “does this feel like I’m moving through space?” and “can I easily predict when stars will fade?”</li>
+      <li>V4 (organic) and V5 (forward) are strong contenders for the “interesting but not chaotic” requirement.</li>
+      <li>If you want even calmer, V2 is the most Zen. If you want rich texture, V3 or V1.</li>
+    </ul>
+  </div>
+
+  <div class="footer">
+    All files are self-contained single HTMLs. No dependencies. Open directly from disk.<br>
+    Made for you to find the perfect calm space background vibe ✨
+  </div>
+</body>
+</html>

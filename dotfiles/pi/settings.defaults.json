@@ -1,0 +1,13 @@
+{
+  "collapseChangelog": true,
+  "quietStartup": false,
+  "defaultProvider": "openai-codex",
+  "defaultModel": "gpt-6-astra",
+  "theme": "nox-oscura",
+  "hideThinkingBlock": false,
+  "defaultThinkingLevel": "medium",
+  "packages": [],
+  "fullscreenWheelScrollLines": "auto",
+  "fullscreenScrollbar": "auto",
+  "tuiMode": "fullscreen"
+}

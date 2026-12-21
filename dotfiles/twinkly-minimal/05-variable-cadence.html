@@ -1,0 +1,150 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Minimal • 05 Variable Cadence Groups</title>
+  <style>
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: #000000;
+      overflow: hidden;
+    }
+    .bg-wrap {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 2.2s ease;
+    }
+    .bg-wrap.visible { opacity: 1; }
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .variant-label {
+      position: fixed;
+      bottom: 9px;
+      right: 13px;
+      font: 9px/1 system-ui, sans-serif;
+      color: rgba(160,165,175,0.32);
+      pointer-events: none;
+      z-index: 10;
+      letter-spacing: 0.3px;
+      text-transform: lowercase;
+    }
+  </style>
+</head>
+<body>
+  <div class="bg-wrap" id="bgWrap">
+    <canvas id="bg"></canvas>
+  </div>
+  <div class="variant-label">05 • variable cadence groups (right chaos)</div>
+
+  <script>
+    const wrap = document.getElementById('bgWrap');
+    const canvas = document.getElementById('bg');
+    const ctx = canvas.getContext('2d');
+
+    let w = 0, h = 0;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    const stars = [];
+    const STAR_COUNT = 710;
+
+    function resize() {
+      w = window.innerWidth;
+      h = window.innerHeight;
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function makeStars() {
+      stars.length = 0;
+      for (let i = 0; i < STAR_COUNT; i++) {
+        const type = Math.random();
+        let r, base, speed, modDepth, drift;
+
+        if (type < 0.22) {          // almost steady (low chaos)
+          r = 0.24 + Math.random() * 0.55;
+          base = 0.08 + Math.random() * 0.29;
+          speed = 0.007 + Math.random() * 0.014;
+          modDepth = 0.12;
+          drift = 0.019 + Math.random() * 0.036;
+        } else if (type < 0.58) {   // gentle breathers
+          r = 0.26 + Math.random() * 0.68;
+          base = 0.11 + Math.random() * 0.47;
+          speed = 0.013 + Math.random() * 0.022;
+          modDepth = 0.38;
+          drift = 0.023 + Math.random() * 0.041;
+        } else if (type < 0.86) {   // noticeable but calm
+          r = 0.29 + Math.random() * 0.82;
+          base = 0.14 + Math.random() * 0.51;
+          speed = 0.018 + Math.random() * 0.027;
+          modDepth = 0.51;
+          drift = 0.027 + Math.random() * 0.048;
+        } else {                    // livelier (minority)
+          r = 0.35 + Math.random() * 0.9;
+          base = 0.19 + Math.random() * 0.48;
+          speed = 0.024 + Math.random() * 0.031;
+          modDepth = 0.67;
+          drift = 0.031 + Math.random() * 0.052;
+        }
+
+        stars.push({
+          x: Math.random() * w,
+          y: Math.random() * h,
+          r: r,
+          base: base,
+          tw: Math.random() * Math.PI * 2,
+          speed: speed,
+          drift: drift,
+          mod: modDepth
+        });
+      }
+    }
+
+    function drawStars() {
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+
+      for (const s of stars) {
+        s.tw += s.speed;
+        s.y -= s.drift * 0.135;
+        if (s.y < -4) s.y = h + 4;
+
+        // each group has its own modulation depth → natural variety of "aliveness"
+        const alpha = s.base * (0.58 + s.mod * Math.sin(s.tw));
+        ctx.beginPath();
+        ctx.fillStyle = `rgba(255,255,255,${alpha})`;
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function frame() {
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, w, h);
+
+      drawStars();
+
+      requestAnimationFrame(frame);
+    }
+
+    resize();
+    makeStars();
+    requestAnimationFrame(frame);
+
+    window.addEventListener('resize', () => {
+      resize();
+      makeStars();
+    });
+
+    setTimeout(() => wrap.classList.add('visible'), 650);
+  </script>
+</body>
+</html>

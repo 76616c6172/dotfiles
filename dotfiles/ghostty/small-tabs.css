@@ -1,0 +1,82 @@
+/* Minimal tab bar matching Nox Oscura theme */
+
+/* Tab bar container - remove extra spacing */
+tabbar {
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    background: #131419;
+    border: none;
+    box-shadow: none;
+}
+
+/* The tab box that holds tabs */
+tabbar tabbox {
+    min-height: 0;
+    padding: 0;
+    margin: 0;
+    background: transparent;
+}
+
+/* Remove the tab box separator/border */
+tabbar tabbox > separator {
+    min-width: 0;
+    min-height: 0;
+    opacity: 0;
+}
+
+/* Individual tabs */
+tab {
+    min-height: 0;
+    min-width: 0;
+    padding: 4px 8px;
+    margin: 0;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    color: #8A97A2;
+    font-size: 0.95em;
+}
+
+/* Active/selected tab */
+tab:selected {
+    background: #171920;
+    color: #E6E6E6;
+}
+
+/* Hover state */
+tab:hover:not(:selected) {
+    background: #15171C;
+    color: #E6E6E6;
+}
+
+/* Tab content box */
+tab > box {
+    margin: 0;
+    padding: 0;
+}
+
+/* Hide close button image (only show when hovering) */
+tab image {
+    opacity: 0;
+}
+
+tab:hover image {
+    opacity: 0.8;
+}
+
+/* New tab button styling */
+tabbar button.new-tab {
+    min-height: 0;
+    min-width: 0;
+    padding: 2px 6px;
+    margin: 0;
+    background: transparent;
+    color: #6A7782;
+    border: none;
+}
+
+tabbar button.new-tab:hover {
+    color: #E6E6E6;
+    background: #15171C;
+}

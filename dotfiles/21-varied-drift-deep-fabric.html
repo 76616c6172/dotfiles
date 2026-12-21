@@ -1,0 +1,2187 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Culture • 21 Arcane Fabric Drift</title>
+  <style>
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: #000000;
+      overflow: hidden;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    .bg-wrap {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 2.2s ease;
+    }
+    .bg-wrap.visible { opacity: 1; }
+    canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    /* Unwarped magic-geometry layer: additive feel over the warped scene */
+    #overlay { mix-blend-mode: screen; }
+    #info {
+      position: fixed;
+      top: 20px;
+      left: 20px;
+      background: rgba(0,0,0,0.55);
+      color: #aaa;
+      font-size: 12px;
+      padding: 9px 13px;
+      border-radius: 6px;
+      pointer-events: auto;
+      max-width: 440px;
+      line-height: 1.4;
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255,255,255,0.08);
+      z-index: 10;
+      transition: opacity 0.4s ease;
+    }
+    #info.hidden { opacity: 0; pointer-events: none; }
+    #info h1 {
+      margin: 0 0 4px;
+      font-size: 13px;
+      font-weight: 500;
+      color: #ccc;
+      letter-spacing: 0.3px;
+    }
+    #info .desc {
+      margin-bottom: 7px;
+      opacity: 0.85;
+    }
+    #info .hint {
+      font-size: 10.5px;
+      opacity: 0.6;
+    }
+    #info kbd {
+      font-family: ui-monospace, monospace;
+      background: rgba(255,255,255,0.1);
+      padding: 1px 4px;
+      border-radius: 3px;
+    }
+  </style>
+</head>
+<body>
+  <div class="bg-wrap" id="bgWrap">
+    <canvas id="bg"></canvas>
+    <canvas id="fx"></canvas>
+    <canvas id="overlay"></canvas>
+  </div>
+
+  <div id="info">
+    <h1>21 • Arcane Fabric Drift</h1>
+    <div class="desc">
+      Builds on 20: same fabric drift scene, but the spellcast shockwave is
+      much thinner and quieter — a hairline rim with only a whisper of soft
+      glow, so the cast still reads without washing the whole screen.<br>
+      Everything is kept at very low alpha so it stays easy on the eyes.
+    </div>
+    <div class="hint">Press <kbd>h</kbd> to hide. Tune CORE / RING / DRIFT at the top of the script.</div>
+  </div>
+
+  <script>
+    // =====================================================
+    // 21 Arcane Fabric Drift
+    // Based on 20-varied-drift-deep-fabric.html
+    // Changes over 20:
+    //   - Spellcast shockwave is much thinner and quieter:
+    //     hairline rim, tiny soft annulus, lower alphas,
+    //     smaller core flash, almost-gone trailing echo.
+    //     Same cast timing / travel, far less screen wash.
+    // =====================================================
+
+    // -------------------- TUNING --------------------
+
+    const METEOR = {
+      avgInterval: 6.2,
+      lifeMin: 34,
+      lifeMax: 78,
+      speedMin: 5.2,
+      speedMax: 9.2,
+      lengthMin: 52,
+      lengthMax: 155,
+      alphaMin: 0.39,
+      alphaMax: 0.72,
+      brightChance: 0.12,
+
+      fastChance: 0.26,
+      fastSpeedMul: 4.4,
+      fastLifeMul: 0.40,
+
+      rareChance: 0.07,
+      rareSpeedMul: 3.2,
+      rareLifeMul: 1.32,
+      rareExtraAlpha: 0.13,
+
+      baseAngle: -0.82,
+      angleJitter: 0.31,
+      tint: [235, 244, 255]
+    };
+
+    // Per-star randomized drift (4 layers now: farfield, far, mid, near)
+    const DRIFT = {
+      baseUp: [0.006, 0.012, 0.021, 0.029],
+      maxAngleDev: [0.22, 0.35, 0.9, 1.65],
+
+      strongDriftChance: 0.25,
+      strongAngleMul: 1.7,
+      strongSpeedMul: 1.9,
+
+      wobbleAmp: [0.0004, 0.0007, 0.0013, 0.0021],
+      wobbleFreq: 0.00017,
+    };
+
+    const DEEP_SPACE = {
+      bandElements: 68,
+      bandMasterAlpha: 0.0105,   // lowered: moving clouds draw more attention
+      bandTilt: -0.36,
+
+      nebulaComplexes: 5,
+      nebulaMasterAlpha: 0.0080, // lowered for the same reason
+
+      // px per frame — slow but genuinely visible crawl (~0.5–1 px/s)
+      drift: [0.008, 0.016],
+
+      // Internal churn: blobs slowly orbit their complex center (rad per frame)
+      churnSpeed: [0.00010, 0.00024],
+
+      // Breathing: 35–70 s periods; size swells + alpha shimmers off-phase
+      breatheFreq: [0.09, 0.18],
+      breatheAmp: 0.16,
+      alphaShimmer: 0.25
+    };
+
+    // === Cosmic-web filaments: faint curved dust strands spanning the
+    // whole screen. They give the extraplanar warp visible structure to
+    // bend everywhere, not just near the bright core. ===
+    const FILAMENTS = {
+      count: 9,
+      blobsMin: 26,
+      blobsMax: 42,
+      sizeMin: 26,           // blob radius range in px
+      sizeMax: 62,
+      alpha: 0.009,          // per-blob master alpha (strands stay whisper-faint)
+      stepFrac: [0.020, 0.032], // path step length (fraction of max dim)
+      curl: 0.24,            // heading random-walk per step (radians)
+      drift: [0.005, 0.012], // whole-strand drift px/frame
+      breatheFreq: [0.06, 0.13],
+      breatheAmp: 0.16,
+      shimmer: 0.30,         // alpha ripple traveling along the strand
+      colors: [
+        'rgba(96, 116, 158, 1)',   // deep blue
+        'rgba(108, 92, 148, 1)',   // deep violet
+        'rgba(80, 122, 128, 1)',   // deep teal
+        'rgba(122, 104, 88, 1)'    // deep umber
+      ]
+    };
+
+    // === Distant galaxies: tiny elliptical smudges scattered across the
+    // screen — compact features that wobble visibly under the warp. ===
+    const GALAXIES = {
+      count: 14,
+      sizeMin: 7,
+      sizeMax: 18,
+      alpha: [0.028, 0.058],
+      squish: [0.32, 0.68],  // ellipse minor/major ratio
+      drift: 0.004,          // very slow, random directions
+      breatheFreq: [0.05, 0.11],
+      tints: [
+        [200, 210, 235],
+        [225, 205, 190],
+        [190, 215, 220],
+        [215, 200, 230]
+      ]
+    };
+
+    // === Central galactic core + spiral arm pattern ===
+    const CORE = {
+      // Relative center position
+      cx: 0.5,
+      cy: 0.5,
+
+      // Soft central glow
+      glowRadiusFrac: 0.46,      // fraction of min(w,h)
+      glowAlpha: 0.040,          // peak alpha at very center
+      glowBreatheAmp: 0.10,
+      glowBreatheFreq: 0.045,    // slow breathing (Hz-ish scaled below)
+
+      // Slow warm<->cool shift of the core glow (very long period)
+      glowShiftFreq: 0.021,
+
+      // Spiral arms of faint nebula dust
+      arms: 3,
+      blobsPerArm: 40,
+      armAlpha: 0.0115,          // master alpha per blob
+      armStartRadiusFrac: 0.045, // inner spiral radius (fraction of min dim)
+      armGrowth: 0.30,           // log-spiral growth rate
+      armTurns: 1.9,             // how far each arm winds (in full turns)
+      armMaxRadiusFrac: 0.44,    // clamp arms inside this radius
+      rotSpeed: 0.00004,         // radians per frame — a slow, just-perceivable swirl
+      armColors: [
+        'rgba(110, 130, 185, 1)',   // cool blue
+        'rgba(125, 100, 165, 1)',   // violet
+        'rgba(165, 140, 110, 1)'    // faint gold dust
+      ],
+      // Warm inner tint for blobs close to the core
+      innerColor: 'rgba(200, 175, 135, 1)',
+      innerRadiusFrac: 0.13
+    };
+
+    // === Thin elliptical orbital dust rings around the core ===
+    // Two rings on different tilts, orbiting opposite directions.
+    const RINGS = [
+      {
+        radiusFrac: 0.30,        // fraction of min(w,h)
+        squish: 0.42,            // ellipse minor/major axis ratio
+        tilt: -0.30,             // ring tilt in radians
+        motes: 130,              // dust motes forming the ring
+        moteAlpha: 0.028,        // per-mote master alpha
+        moteSizeMin: 0.5,
+        moteSizeMax: 1.5,
+        thickness: 9,            // perpendicular scatter in px
+        orbitSpeed: 0.000045,    // radians per frame along the ring
+        haloAlpha: 0.010,        // faint continuous ring halo underneath
+        tint: [190, 205, 235]
+      },
+      {
+        radiusFrac: 0.405,       // larger, farther out
+        squish: 0.55,
+        tilt: 0.20,              // opposite tilt = gyroscope feel
+        motes: 90,
+        moteAlpha: 0.016,        // fainter than the inner ring
+        moteSizeMin: 0.4,
+        moteSizeMax: 1.2,
+        thickness: 13,
+        orbitSpeed: -0.000030,   // counter-orbiting
+        haloAlpha: 0.0050,
+        tint: [212, 192, 232]    // faint violet
+      }
+    ];
+
+    const LAYERS = [
+      { n: 520, r: [0.10, 0.30], base: [0.03, 0.17], speed: [0.005, 0.013], driftMul: 0.30 }, // farfield
+      { n: 380, r: [0.18, 0.48], base: [0.06, 0.31], speed: [0.007, 0.018], driftMul: 0.55 },
+      { n: 240, r: [0.26, 0.72], base: [0.09, 0.46], speed: [0.011, 0.027], driftMul: 1.0 },
+      { n: 110, r: [0.38, 0.95], base: [0.17, 0.59], speed: [0.016, 0.034], driftMul: 1.65 }
+    ];
+
+    // Star color temperature per layer (far = cool, near = warm-white)
+    const LAYER_TINTS = [
+      { cool: 0.45, warm: 0.05 },  // farfield: mostly bluish
+      { cool: 0.28, warm: 0.10 },
+      { cool: 0.16, warm: 0.14 },
+      { cool: 0.10, warm: 0.20 }
+    ];
+    const TINT_COOL = [185, 205, 255];
+    const TINT_WARM = [255, 232, 200];
+
+    // Loose star clusters (members share one drift vector)
+    const CLUSTERS = {
+      count: 5,
+      membersMin: 14,
+      membersMax: 26,
+      radiusMin: 26,
+      radiusMax: 62
+    };
+
+    // === Symmetric center constellation: three counter-rotating star rings ===
+    // Lines are intentionally whisper-thin and low alpha.
+    const CONSTELLATION = {
+      lineWidth: 0.42,
+      rings: [
+        // Inner hexagon: free-floating nodes only — no connecting lines
+        { count: 6,  radiusFrac: 0.075, rotSpeed:  0.00097, nodeAlpha: 0.30, nodeR: 1.15,
+          edges: [] },
+        // Mid 12-ring: dodecagon + three interlocking squares ({12/3})
+        { count: 12, radiusFrac: 0.155, rotSpeed: -0.00048, nodeAlpha: 0.24, nodeR: 0.95,
+          edges: [ { step: 1, alpha: 0.040 }, { step: 3, alpha: 0.056 } ] },
+        // Outer 18-ring: faint polygon + three interlocking hexagons ({18/6})
+        { count: 18, radiusFrac: 0.235, rotSpeed:  0.00024, nodeAlpha: 0.15, nodeR: 0.70,
+          edges: [ { step: 1, alpha: 0.024 }, { step: 6, alpha: 0.038 } ] }
+      ],
+      squish: 0.92,          // slight vertical squish to sit in the scene's perspective
+      breatheAmp: 0.03,      // gentle radius breathing
+      breatheFreq: 0.05,
+      nodeHaloR: 4.5,
+      nodeHaloAlpha: 0.10,
+      waveM: 1,              // twinkle wave traveling around each ring
+      twinkleFreq: 0.55,
+      // Kept very shallow so nodes stay near-steady and the symmetric
+      // pattern is always easy to read (0 = no twinkle at all)
+      twinkleAmp: 0.08,
+      tint: [205, 220, 250]
+    };
+
+    // Hero stars: slightly larger, soft halo + faint cross glint
+    const HEROES = {
+      count: 9,
+      alphaMin: 0.30,
+      alphaMax: 0.52,
+      glintLen: [10, 22],
+      haloR: [7, 15],
+      // Twinkle fast enough to clearly read as alive (period ~5–13 s)
+      twSpeedMin: 0.008,
+      twSpeedMax: 0.020
+    };
+
+    // ============ ARCANE ADDITIONS (19) ============
+
+    // Rune ring: faint procedural glyphs (no font needed) slowly
+    // counter-rotating between the mid and outer constellation rings.
+    // Runes charge up in sequence during a cast (see CAST below); while
+    // idle a rune only rarely shimmers on its own.
+    const RUNES = {
+      count: 24,
+      radiusFrac: 0.196,
+      rotSpeed: -0.00012,
+      alpha: 0.085,          // clearly readable, still calm
+      size: 6.5,             // glyph half-height in px
+      lineWidth: 0.65,
+      tint: [200, 215, 250],
+      glowChance: 0.0003,    // ambient idle shimmer, per rune per frame
+      glowDur: 7,            // seconds for one ambient shimmer
+      glowBoost: 3.2,        // peak alpha multiplier at full activation
+
+      // Subtle 3D sway: each glyph slowly yaws/pitches/rolls in place,
+      // as if suspended in space. Orbit position is untouched.
+      sway: {
+        yawAmp: 0.42,        // radians of side-to-side turn (foreshortens width)
+        pitchAmp: 0.26,      // radians of forward/back nod (foreshortens height)
+        rollAmp: 0.09,       // radians of in-plane lean
+        bobAmp: 0.6,         // px of positional drift while tumbling
+        speed: [0.10, 0.26], // per-rune angular speeds (rad/s), randomized
+        persp: 4.5,          // perspective strength (in glyph half-heights)
+        faceDim: 0.16        // dimming when tilted away from the viewer
+      }
+    };
+
+    // Cast sequence: runes light one after another, hold fully activated,
+    // vanish into nothing, then release the shockwave while the rune ring
+    // stays absent. Once the shockwave is completely over, inactive runes
+    // reappear sequentially to rebuild the circle.
+    const CAST = {
+      avgInterval: 120,      // average seconds between full spellcasts
+      chargeDur: 9,          // seconds to ignite all runes in sequence
+      rampDur: 1.2,          // per-rune fade-in once its turn arrives
+      holdDur: 1.6,          // all runes fully lit before vanishing
+      vanishDur: 1.0,        // fully activated ring fades to zero before release
+      reappearDur: 8.5,      // seconds to rebuild the inactive rune circle
+      reappearRamp: 0.9,     // per-rune fade-in during restoration
+      holdShimmer: 0.25      // extra shimmer while fully charged
+    };
+
+    // Arcane stardust: tiny sparkles that fade in/out while slowly
+    // circling the core — like dust caught in a spell field.
+    const SPARKLES = {
+      count: 26,
+      radFrac: [0.05, 0.26], // orbit radius range (fraction of min dim)
+      orbitSpeed: 0.00030,   // rad per frame (randomized, both directions)
+      alphaMax: 0.20,
+      size: [0.4, 1.0],
+      life: [5, 11]          // seconds per fade-in/out cycle
+    };
+
+    // Spellcast pulse: a hairline shockwave ring that expands from the
+    // core when the rune ring fully activates (timing lives in CAST).
+    // Kept thinner and quieter than 20 so the cast still reads without
+    // washing the whole screen. Vanishes by expanding past the viewport.
+    const PULSE = {
+      dur: 18,               // seconds per pulse
+      startFrac: 0.03,       // start radius (fraction of min dim)
+      edgeOvershoot: 0.60,   // end radius as fraction of the screen diagonal
+      width: 2.2,            // soft annulus width in px (barely-there glow)
+      alpha: 0.022,          // soft glow under the rim (near-invisible)
+      rimAlpha: 0.048,       // leading rim line — just readable
+      rimWidth: 0.55,
+      echoAlpha: 0.006,      // trailing echo almost gone
+      echoLag: 0.88,         // echo sits closer behind the main rim
+      flashAlpha: 0.018,     // brief core flash as the spell is cast
+      flashFrac: 0.04,       // flash radius (fraction of min dim)
+      tint: [190, 205, 250]
+    };
+
+    // Warp stars: occasional bursts of tiny light-streaks flying outward
+    // from the core toward the viewer — a fleeting fly-through-space
+    // depth cue. Always core-centered; variety comes from burst shape
+    // (tight cones, all-around scatters, lone strays) and per-star physics.
+    const WARP = {
+      avgInterval: 12,       // average seconds between bursts
+      minInterval: 5,        // never more often than this
+      burstMin: 3,
+      burstMax: 8,
+      burstSpread: 2.0,      // seconds over which one burst staggers
+      coneSpread: [0.4, 1.3], // per-burst cone width (radians of deviation)
+      scatterChance: 0.25,   // chance a burst sprays all around instead of a cone
+      lonerChance: 0.18,     // chance a "burst" is one lone stray star
+      spawnFrac: [0.02, 0.11], // per-star spawn distance from core
+      speedStart: [0.4, 1.3],
+      accel: [1.024, 1.042], // per-star speed multiplier (perspective rush)
+      maxSpeed: [16, 28],    // per-star top speed
+      alpha: [0.18, 0.42],
+      tailMul: [4.5, 8.5],   // per-star: streak length = speed * tailMul
+      tailMax: 85,
+      tint: [210, 225, 255]
+    };
+
+    // Wandering "planets": slightly larger tinted motes that patiently
+    // travel the dust rings.
+    const WANDERERS = [
+      { ring: 0, speed:  0.00016, size: 1.6, haloR: 6, alpha: 0.20, tint: [255, 214, 170] }, // amber, inner ring
+      { ring: 1, speed: -0.00010, size: 1.4, haloR: 5, alpha: 0.15, tint: [170, 225, 215] }  // pale teal, outer ring
+    ];
+
+    // Deep indigo vignette: focuses the eye on the core and keeps the
+    // corners extra calm behind terminal text.
+    const VIGNETTE = { alpha: 0.20 };
+
+    // Extraplanar warp: a WebGL post-pass inspired by lexrus' Ghostty
+    // "water_caustic" shader (itself from paper-design's Water, caustic
+    // noise credited to zozuar, shadertoy.com/view/MdlXz8). The whole
+    // rendered scene is refracted through a slowly evolving fractal
+    // caustic field — as if viewed from within another plane of reality.
+    // Falls back to the plain 2D canvas if WebGL is unavailable.
+    const FX = {
+      enabled: true,
+      size: 1.2,          // caustic pattern scale (bigger = broader swells)
+      waves: 0.045,       // slow lateral simplex sway of the whole scene
+      caustic: 0.012,     // warp strength of the caustic webbing
+      layering: 0.45,     // second, finer caustic layer mixed in
+      highlights: 0.26,   // faint caustic shimmer tint (rides on existing light)
+      timeScale: 0.35,    // global speed of the field's evolution
+      tint: [0.62, 0.70, 1.0]  // indigo-leaning shimmer color
+    };
+    // ------------------------------------------------
+
+    const wrap = document.getElementById('bgWrap');
+    const canvas = document.getElementById('bg');
+    const sceneCtx = canvas.getContext('2d');
+    // The magic-circle geometry (runes, constellation, shockwave) renders
+    // on this separate overlay so the extraplanar warp never touches it.
+    const overlayCanvas = document.getElementById('overlay');
+    const octx = overlayCanvas.getContext('2d');
+    let ctx = sceneCtx;
+
+    let w = 0, h = 0;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    const stars = [];
+    const deepSpace = [];
+    const nebulaCores = [];
+    const meteors = [];
+    const armBlobs = [];
+    const heroes = [];
+    const filaments = [];
+    const galaxies = [];
+
+    let armRotation = 0;
+
+    let lastSpawn = 0;
+    let nextSpawnIn = 0;
+
+    function resize() {
+      w = window.innerWidth;
+      h = window.innerHeight;
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+      sceneCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      overlayCanvas.width = Math.floor(w * dpr);
+      overlayCanvas.height = Math.floor(h * dpr);
+      octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function pickTint(layer) {
+      const t = LAYER_TINTS[layer];
+      const roll = Math.random();
+      if (roll < t.cool) return TINT_COOL;
+      if (roll < t.cool + t.warm) return TINT_WARM;
+      return [255, 255, 255];
+    }
+
+    function makeStars() {
+      stars.length = 0;
+
+      for (let li = 0; li < LAYERS.length; li++) {
+        const L = LAYERS[li];
+        const baseUp = DRIFT.baseUp[li];
+        const maxDev = DRIFT.maxAngleDev[li];
+
+        for (let i = 0; i < L.n; i++) {
+          const isStrong = Math.random() < DRIFT.strongDriftChance;
+
+          let angleDev = (Math.random() - 0.5) * 2 * maxDev;
+          if (isStrong) angleDev *= DRIFT.strongAngleMul;
+
+          const driftAngle = -Math.PI / 2 + angleDev;
+
+          let driftSpeed = baseUp * (0.82 + Math.random() * 0.36);
+          if (isStrong) driftSpeed *= DRIFT.strongSpeedMul;
+
+          const driftVX = Math.cos(driftAngle) * driftSpeed;
+          const driftVY = Math.sin(driftAngle) * driftSpeed;
+
+          const base = L.base[0] + Math.random() * (L.base[1] - L.base[0]);
+          let twSpeed = L.speed[0] + Math.random() * (L.speed[1] - L.speed[0]);
+          // Bright stars must never look frozen: guarantee a visible twinkle rate
+          if (base > 0.40) twSpeed = Math.max(twSpeed, 0.020);
+          else if (base > 0.28) twSpeed = Math.max(twSpeed, 0.014);
+
+          stars.push({
+            x: Math.random() * w,
+            y: Math.random() * h,
+            r: L.r[0] + Math.random() * (L.r[1] - L.r[0]),
+            base,
+            tw: Math.random() * Math.PI * 2,
+            speed: twSpeed,
+            layer: li,
+            tint: pickTint(li),
+
+            driftVX,
+            driftVY,
+            isStrongDrift: isStrong,
+
+            wobblePhase: Math.random() * Math.PI * 2,
+            wobbleRate: 0.6 + Math.random() * 0.8,
+          });
+        }
+      }
+
+      // --- Loose star clusters (drift together, farfield-style stars) ---
+      for (let c = 0; c < CLUSTERS.count; c++) {
+        const cx = w * (0.08 + Math.random() * 0.84);
+        const cy = h * (0.08 + Math.random() * 0.84);
+        const radius = CLUSTERS.radiusMin + Math.random() * (CLUSTERS.radiusMax - CLUSTERS.radiusMin);
+        const members = CLUSTERS.membersMin + Math.floor(Math.random() * (CLUSTERS.membersMax - CLUSTERS.membersMin + 1));
+
+        // Shared drift vector so the cluster stays coherent
+        const driftAngle = -Math.PI / 2 + (Math.random() - 0.5) * 0.7;
+        const driftSpeed = DRIFT.baseUp[1] * (0.7 + Math.random() * 0.4);
+        const driftVX = Math.cos(driftAngle) * driftSpeed;
+        const driftVY = Math.sin(driftAngle) * driftSpeed;
+
+        for (let m = 0; m < members; m++) {
+          // Gaussian-ish clump via averaged randoms
+          const gx = (Math.random() + Math.random() + Math.random()) / 3 - 0.5;
+          const gy = (Math.random() + Math.random() + Math.random()) / 3 - 0.5;
+
+          stars.push({
+            x: cx + gx * radius * 2,
+            y: cy + gy * radius * 2,
+            r: 0.12 + Math.random() * 0.28,
+            base: 0.05 + Math.random() * 0.20,
+            tw: Math.random() * Math.PI * 2,
+            speed: 0.006 + Math.random() * 0.014,
+            layer: 0,
+            tint: Math.random() < 0.4 ? TINT_COOL : [255, 255, 255],
+
+            driftVX,
+            driftVY,
+            isStrongDrift: false,
+
+            wobblePhase: Math.random() * Math.PI * 2,
+            wobbleRate: 0.6 + Math.random() * 0.8,
+          });
+        }
+      }
+    }
+
+    // ===================== HERO GLINT STARS =====================
+
+    function makeHeroes() {
+      heroes.length = 0;
+      for (let i = 0; i < HEROES.count; i++) {
+        const tintRoll = Math.random();
+        heroes.push({
+          x: w * (0.06 + Math.random() * 0.88),
+          y: h * (0.06 + Math.random() * 0.88),
+          alpha: HEROES.alphaMin + Math.random() * (HEROES.alphaMax - HEROES.alphaMin),
+          glint: HEROES.glintLen[0] + Math.random() * (HEROES.glintLen[1] - HEROES.glintLen[0]),
+          halo: HEROES.haloR[0] + Math.random() * (HEROES.haloR[1] - HEROES.haloR[0]),
+          tw: Math.random() * Math.PI * 2,
+          tw2: Math.random() * Math.PI * 2,
+          twSpeed: HEROES.twSpeedMin + Math.random() * (HEROES.twSpeedMax - HEROES.twSpeedMin),
+          tw2Speed: 0.013 + Math.random() * 0.014,
+          tint: tintRoll < 0.3 ? TINT_COOL : (tintRoll < 0.5 ? TINT_WARM : [255, 255, 255]),
+          // Very gentle drift, matches far layer feel
+          vx: (Math.random() - 0.5) * 0.006,
+          vy: -0.004 - Math.random() * 0.006
+        });
+      }
+    }
+
+    function updateHeroes() {
+      for (const s of heroes) {
+        s.tw += s.twSpeed;
+        s.tw2 += s.tw2Speed;
+        s.x += s.vx;
+        s.y += s.vy;
+        if (s.x < -20) s.x = w + 20;
+        if (s.x > w + 20) s.x = -20;
+        if (s.y < -20) s.y = h + 20;
+        if (s.y > h + 20) s.y = -20;
+      }
+    }
+
+    function drawHeroes() {
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      ctx.lineCap = 'round';
+
+      for (const s of heroes) {
+        // Two-harmonic shimmer: deeper and more organic than a single sine
+        const twk = 0.58 + 0.42 * (0.68 * Math.sin(s.tw) + 0.32 * Math.sin(s.tw2));
+        const a = s.alpha * twk;
+        const [tr, tg, tb] = s.tint;
+
+        // Soft halo
+        const g = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, s.halo);
+        g.addColorStop(0.0, `rgba(${tr},${tg},${tb},${a * 0.55})`);
+        g.addColorStop(0.35, `rgba(${tr},${tg},${tb},${a * 0.16})`);
+        g.addColorStop(1.0, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.halo, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Faint cross glint (vertical stronger than horizontal)
+        const len = s.glint * (0.76 + 0.24 * twk);
+        const glintA = a * 0.30;
+        const grV = ctx.createLinearGradient(s.x, s.y - len, s.x, s.y + len);
+        grV.addColorStop(0.0, 'rgba(255,255,255,0)');
+        grV.addColorStop(0.5, `rgba(255,255,255,${glintA})`);
+        grV.addColorStop(1.0, 'rgba(255,255,255,0)');
+        ctx.strokeStyle = grV;
+        ctx.lineWidth = 0.7;
+        ctx.beginPath();
+        ctx.moveTo(s.x, s.y - len);
+        ctx.lineTo(s.x, s.y + len);
+        ctx.stroke();
+
+        const hl = len * 0.62;
+        const grH = ctx.createLinearGradient(s.x - hl, s.y, s.x + hl, s.y);
+        grH.addColorStop(0.0, 'rgba(255,255,255,0)');
+        grH.addColorStop(0.5, `rgba(255,255,255,${glintA * 0.7})`);
+        grH.addColorStop(1.0, 'rgba(255,255,255,0)');
+        ctx.strokeStyle = grH;
+        ctx.beginPath();
+        ctx.moveTo(s.x - hl, s.y);
+        ctx.lineTo(s.x + hl, s.y);
+        ctx.stroke();
+
+        // Bright core point
+        ctx.fillStyle = `rgba(255,255,255,${a})`;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, 0.9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // ===================== COSMIC-WEB FILAMENTS + DISTANT GALAXIES =====================
+
+    function makeFilaments() {
+      filaments.length = 0;
+      const maxDim = Math.max(w, h);
+
+      for (let f = 0; f < FILAMENTS.count; f++) {
+        // Spread starting regions across the screen (jittered 3x3-ish grid)
+        const gx = (f % 3 + Math.random()) / 3;
+        const gy = (Math.floor(f / 3) % 3 + Math.random()) / 3;
+        const blobs = [];
+        const nBlobs = FILAMENTS.blobsMin + Math.floor(Math.random() * (FILAMENTS.blobsMax - FILAMENTS.blobsMin + 1));
+        const step = maxDim * (FILAMENTS.stepFrac[0] + Math.random() * (FILAMENTS.stepFrac[1] - FILAMENTS.stepFrac[0]));
+
+        // Random-walk path in coordinates relative to the strand's core
+        let px = 0, py = 0;
+        let heading = Math.random() * Math.PI * 2;
+        let extent = 0;
+        for (let b = 0; b < nBlobs; b++) {
+          heading += (Math.random() - 0.5) * FILAMENTS.curl;
+          px += Math.cos(heading) * step;
+          py += Math.sin(heading) * step * 0.8; // slight horizontal bias
+          extent = Math.max(extent, Math.hypot(px, py));
+          blobs.push({
+            ox: px + (Math.random() - 0.5) * step * 0.6,
+            oy: py + (Math.random() - 0.5) * step * 0.6,
+            size: FILAMENTS.sizeMin + Math.random() * (FILAMENTS.sizeMax - FILAMENTS.sizeMin),
+            alpha: FILAMENTS.alpha * (0.55 + Math.random() * 0.9),
+            phase: b * 0.35 + Math.random() * 0.4, // ripple travels along the strand
+            breathe: FILAMENTS.breatheFreq[0] + Math.random() * (FILAMENTS.breatheFreq[1] - FILAMENTS.breatheFreq[0])
+          });
+        }
+
+        const sp = FILAMENTS.drift[0] + Math.random() * (FILAMENTS.drift[1] - FILAMENTS.drift[0]);
+        const dir = Math.random() * Math.PI * 2;
+        filaments.push({
+          x: w * gx,
+          y: h * gy,
+          ax: Math.cos(dir) * sp,
+          ay: Math.sin(dir) * sp * 0.6,
+          pad: extent + FILAMENTS.sizeMax * 1.4,
+          color: FILAMENTS.colors[f % FILAMENTS.colors.length],
+          blobs
+        });
+      }
+    }
+
+    function updateFilaments() {
+      for (const fl of filaments) {
+        fl.x += fl.ax;
+        fl.y += fl.ay;
+        if (fl.x < -fl.pad) fl.x = w + fl.pad;
+        if (fl.x > w + fl.pad) fl.x = -fl.pad;
+        if (fl.y < -fl.pad) fl.y = h + fl.pad;
+        if (fl.y > h + fl.pad) fl.y = -fl.pad;
+      }
+    }
+
+    function drawFilaments() {
+      const t = Date.now() * 0.001;
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+
+      for (const fl of filaments) {
+        for (const b of fl.blobs) {
+          const x = fl.x + b.ox;
+          const y = fl.y + b.oy;
+          const breath = 1 + FILAMENTS.breatheAmp * Math.sin(t * b.breathe + b.phase);
+          const a = b.alpha * (1 + FILAMENTS.shimmer * Math.sin(t * b.breathe * 0.8 + b.phase * 1.6));
+
+          const g = ctx.createRadialGradient(x, y, b.size * 0.06, x, y, b.size * breath);
+          g.addColorStop(0.0, fl.color.replace('1)', `${a * 0.7})`));
+          g.addColorStop(0.45, fl.color.replace('1)', `${a * 0.32})`));
+          g.addColorStop(1.0, 'rgba(0,0,0,0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(x, y, b.size * breath, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+
+    function makeGalaxies() {
+      galaxies.length = 0;
+      for (let i = 0; i < GALAXIES.count; i++) {
+        const dir = Math.random() * Math.PI * 2;
+        galaxies.push({
+          x: w * (0.03 + Math.random() * 0.94),
+          y: h * (0.03 + Math.random() * 0.94),
+          size: GALAXIES.sizeMin + Math.random() * (GALAXIES.sizeMax - GALAXIES.sizeMin),
+          squish: GALAXIES.squish[0] + Math.random() * (GALAXIES.squish[1] - GALAXIES.squish[0]),
+          angle: Math.random() * Math.PI,
+          alpha: GALAXIES.alpha[0] + Math.random() * (GALAXIES.alpha[1] - GALAXIES.alpha[0]),
+          tint: GALAXIES.tints[i % GALAXIES.tints.length],
+          vx: Math.cos(dir) * GALAXIES.drift,
+          vy: Math.sin(dir) * GALAXIES.drift * 0.6,
+          phase: Math.random() * Math.PI * 2,
+          breathe: GALAXIES.breatheFreq[0] + Math.random() * (GALAXIES.breatheFreq[1] - GALAXIES.breatheFreq[0])
+        });
+      }
+    }
+
+    function drawGalaxies() {
+      const t = Date.now() * 0.001;
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+
+      for (const gx of galaxies) {
+        gx.x += gx.vx;
+        gx.y += gx.vy;
+        const pad = gx.size * 2;
+        if (gx.x < -pad) gx.x = w + pad;
+        if (gx.x > w + pad) gx.x = -pad;
+        if (gx.y < -pad) gx.y = h + pad;
+        if (gx.y > h + pad) gx.y = -pad;
+
+        const a = gx.alpha * (0.85 + 0.15 * Math.sin(t * gx.breathe + gx.phase));
+        const [tr, tg, tb] = gx.tint;
+
+        ctx.save();
+        ctx.translate(gx.x, gx.y);
+        ctx.rotate(gx.angle);
+        ctx.scale(1, gx.squish);
+
+        const g = ctx.createRadialGradient(0, 0, 0, 0, 0, gx.size);
+        g.addColorStop(0.0, `rgba(255,255,255,${a * 0.9})`);
+        g.addColorStop(0.25, `rgba(${tr},${tg},${tb},${a * 0.5})`);
+        g.addColorStop(1.0, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(0, 0, gx.size, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    // ===================== GALACTIC CORE + SPIRAL ARMS =====================
+
+    function makeCore() {
+      armBlobs.length = 0;
+      const minDim = Math.min(w, h);
+      const r0 = minDim * CORE.armStartRadiusFrac;
+      const rMax = minDim * CORE.armMaxRadiusFrac;
+      const thetaMax = CORE.armTurns * Math.PI * 2;
+      // Solve growth so spiral reaches ~rMax at thetaMax
+      const k = Math.log(rMax / r0) / thetaMax;
+
+      for (let arm = 0; arm < CORE.arms; arm++) {
+        const armOffset = (arm / CORE.arms) * Math.PI * 2;
+        const color = CORE.armColors[arm % CORE.armColors.length];
+
+        for (let i = 0; i < CORE.blobsPerArm; i++) {
+          // Bias sampling toward the inner spiral for a denser core
+          const t = Math.pow(i / (CORE.blobsPerArm - 1), 0.8);
+          const theta = t * thetaMax;
+          const radius = Math.min(r0 * Math.exp(k * theta), rMax);
+
+          // Perpendicular scatter grows with radius (arms fan out)
+          const scatter = (Math.random() - 0.5) * (8 + radius * 0.22);
+          const angJitter = (Math.random() - 0.5) * 0.16;
+
+          const isInner = radius < minDim * CORE.innerRadiusFrac;
+
+          armBlobs.push({
+            baseAngle: theta + armOffset + angJitter,
+            radius: radius + scatter,
+            size: 22 + radius * 0.24 + Math.random() * 34,
+            alpha: CORE.armAlpha * (0.55 + Math.random() * 0.9) * (isInner ? 1.25 : 1.0),
+            color: isInner && Math.random() < 0.6 ? CORE.innerColor : color,
+            phase: Math.random() * Math.PI * 2,
+            breathe: 0.028 + Math.random() * 0.030,   // ~2–4 min period: alive, not pulsing
+            // Inner blobs rotate slightly faster: gentle differential rotation
+            rotMul: 1.35 - 0.7 * (radius / rMax)
+          });
+        }
+      }
+    }
+
+    function drawCore() {
+      const minDim = Math.min(w, h);
+      const cx = w * CORE.cx;
+      const cy = h * CORE.cy;
+      const t = Date.now() * 0.001;
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+
+      // --- Central glow, slowly shifting between warm gold and cool blue ---
+      const breath = 1 + CORE.glowBreatheAmp * Math.sin(t * CORE.glowBreatheFreq);
+      const gr = minDim * CORE.glowRadiusFrac * breath;
+      const ga = CORE.glowAlpha * (0.9 + 0.1 * Math.sin(t * CORE.glowBreatheFreq * 1.4));
+
+      const shift = 0.5 + 0.5 * Math.sin(t * CORE.glowShiftFreq);
+      const mix = (a, b) => Math.round(a + (b - a) * shift);
+
+      const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, gr);
+      g.addColorStop(0.00, `rgba(${mix(216, 188)}, ${mix(200, 198)}, ${mix(172, 222)}, ${ga})`);
+      g.addColorStop(0.22, `rgba(${mix(170, 158)}, ${mix(165, 168)}, ${mix(185, 200)}, ${ga * 0.55})`);
+      g.addColorStop(0.55, `rgba(110, 120, 160, ${ga * 0.22})`);
+      g.addColorStop(1.00, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(cx, cy, gr, 0, Math.PI * 2);
+      ctx.fill();
+
+      // --- Spiral arm dust blobs ---
+      for (const b of armBlobs) {
+        const angle = b.baseAngle + armRotation * b.rotMul;
+        const x = cx + Math.cos(angle) * b.radius;
+        const y = cy + Math.sin(angle) * b.radius * 0.86; // slight vertical squish = perspective
+
+        const br = 1 + 0.16 * Math.sin(t * b.breathe + b.phase);
+        const a = b.alpha * br;
+
+        const bg = ctx.createRadialGradient(x, y, b.size * 0.05, x, y, b.size * br);
+        bg.addColorStop(0.0, b.color.replace('1)', `${a * 0.8})`));
+        bg.addColorStop(0.4, b.color.replace('1)', `${a * 0.38})`));
+        bg.addColorStop(1.0, 'rgba(0,0,0,0)');
+
+        ctx.fillStyle = bg;
+        ctx.beginPath();
+        ctx.arc(x, y, b.size * br, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+
+    // ===================== CENTER CONSTELLATION =====================
+
+    function drawConstellation() {
+      const minDim = Math.min(w, h);
+      const cx = w * CORE.cx;
+      const cy = h * CORE.cy;
+      const t = Date.now() * 0.001;
+      const breathe = 1 + CONSTELLATION.breatheAmp * Math.sin(t * CONSTELLATION.breatheFreq);
+      const [tr, tg, tb] = CONSTELLATION.tint;
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      ctx.lineCap = 'round';
+
+      for (const ring of CONSTELLATION.rings) {
+        ring.rot = (ring.rot || 0) + ring.rotSpeed;
+        const R = minDim * ring.radiusFrac * breathe;
+
+        // Node positions
+        const pts = [];
+        for (let i = 0; i < ring.count; i++) {
+          const a = ring.rot - Math.PI / 2 + (i / ring.count) * Math.PI * 2;
+          pts.push([cx + Math.cos(a) * R, cy + Math.sin(a) * R * CONSTELLATION.squish]);
+        }
+
+        // Constellation lines (polygon edges / star polygons) — whisper-thin
+        ctx.lineWidth = CONSTELLATION.lineWidth;
+        for (const e of ring.edges) {
+          ctx.strokeStyle = `rgba(${tr},${tg},${tb},${e.alpha})`;
+          ctx.beginPath();
+          for (let i = 0; i < ring.count; i++) {
+            const [x1, y1] = pts[i];
+            const [x2, y2] = pts[(i + e.step) % ring.count];
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x2, y2);
+          }
+          ctx.stroke();
+        }
+
+        // Node stars with a twinkle wave traveling around the ring
+        for (let i = 0; i < ring.count; i++) {
+          const [x, y] = pts[i];
+          const wave = Math.sin(t * CONSTELLATION.twinkleFreq + (i / ring.count) * Math.PI * 2 * CONSTELLATION.waveM);
+          const a = ring.nodeAlpha * (1 - CONSTELLATION.twinkleAmp + CONSTELLATION.twinkleAmp * wave);
+
+          const g = ctx.createRadialGradient(x, y, 0, x, y, CONSTELLATION.nodeHaloR);
+          g.addColorStop(0.0, `rgba(${tr},${tg},${tb},${a * 0.35})`);
+          g.addColorStop(1.0, 'rgba(0,0,0,0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(x, y, CONSTELLATION.nodeHaloR, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = `rgba(255,255,255,${a})`;
+          ctx.beginPath();
+          ctx.arc(x, y, ring.nodeR, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      ctx.restore();
+    }
+
+    // ===================== ORBITAL DUST RINGS =====================
+
+    function makeRings() {
+      for (const ring of RINGS) {
+        ring.phase = 0;
+        ring.moteList = [];
+        for (let i = 0; i < ring.motes; i++) {
+          ring.moteList.push({
+            theta: Math.random() * Math.PI * 2,
+            // Individual small speed variation for a living ring
+            speedMul: 0.7 + Math.random() * 0.6,
+            perp: (Math.random() - 0.5) * 2 * ring.thickness,
+            size: ring.moteSizeMin + Math.random() * (ring.moteSizeMax - ring.moteSizeMin),
+            alpha: ring.moteAlpha * (0.4 + Math.random() * 1.1),
+            tw: Math.random() * Math.PI * 2,
+            twSpeed: 0.008 + Math.random() * 0.016
+          });
+        }
+      }
+    }
+
+    function ringPoint(ring, theta) {
+      const minDim = Math.min(w, h);
+      const cx = w * CORE.cx;
+      const cy = h * CORE.cy;
+      const R = minDim * ring.radiusFrac;
+
+      const ex = Math.cos(theta) * R;
+      const ey = Math.sin(theta) * R * ring.squish;
+
+      const ct = Math.cos(ring.tilt), st = Math.sin(ring.tilt);
+      return [cx + ex * ct - ey * st, cy + ex * st + ey * ct];
+    }
+
+    function drawRings() {
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+
+      for (const ring of RINGS) {
+        const [tr, tg, tb] = ring.tint;
+
+        // Faint continuous halo of the ring underneath the motes
+        ctx.strokeStyle = `rgba(${tr},${tg},${tb},${ring.haloAlpha})`;
+        ctx.lineWidth = ring.thickness * 1.6;
+        ctx.beginPath();
+        for (let i = 0; i <= 90; i++) {
+          const [x, y] = ringPoint(ring, (i / 90) * Math.PI * 2);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+        ctx.stroke();
+
+        // Dust motes traveling along the ring
+        for (const m of ring.moteList) {
+          m.tw += m.twSpeed;
+          const theta = m.theta + ring.phase * m.speedMul;
+          const [bx, by] = ringPoint(ring, theta);
+
+          // Push mote out perpendicular to the local tangent
+          const [nx, ny] = ringPoint(ring, theta + 0.01);
+          const tx = nx - bx, ty = ny - by;
+          const tl = Math.hypot(tx, ty) || 1;
+          const px = -ty / tl, py = tx / tl;
+
+          const x = bx + px * m.perp;
+          const y = by + py * m.perp;
+
+          // Back half of the ring (upper part, sin < 0 in ellipse space) is dimmer: depth cue
+          const depthDim = Math.sin(theta) < 0 ? 0.55 : 1.0;
+          const a = m.alpha * (0.6 + 0.4 * Math.sin(m.tw)) * depthDim;
+
+          ctx.fillStyle = `rgba(${tr},${tg},${tb},${a})`;
+          ctx.beginPath();
+          ctx.arc(x, y, m.size, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      ctx.restore();
+    }
+
+    // ===================== BEAUTIFUL DEEP SPACE BACKGROUND =====================
+
+    function makeDeepSpace() {
+      deepSpace.length = 0;
+      nebulaCores.length = 0;
+
+      const bandAngle = DEEP_SPACE.bandTilt;
+      const bandLength = Math.max(w, h) * 1.45;
+      const centerX = w * 0.48;
+      const centerY = h * 0.52;
+
+      for (let i = 0; i < DEEP_SPACE.bandElements; i++) {
+        const t = (i / DEEP_SPACE.bandElements) - 0.5;
+        const along = t * bandLength * (0.82 + Math.random() * 0.12);
+        const perp = (Math.random() - 0.5) * 52;
+
+        const x = centerX + along * Math.cos(bandAngle) - perp * Math.sin(bandAngle);
+        const y = centerY + along * Math.sin(bandAngle) + perp * Math.cos(bandAngle);
+
+        const size = 38 + Math.random() * 95;
+        const alpha = DEEP_SPACE.bandMasterAlpha * (0.5 + Math.random() * 1.1);
+
+        const color = Math.random() < 0.35
+          ? 'rgba(175, 168, 158, 1)'
+          : (Math.random() < 0.5 ? 'rgba(155, 170, 188, 1)' : 'rgba(165, 162, 172, 1)');
+
+        deepSpace.push({
+          type: 'band',
+          x, y, size,
+          ax: DEEP_SPACE.drift[0] + Math.random() * (DEEP_SPACE.drift[1] - DEEP_SPACE.drift[0]),
+          ay: (DEEP_SPACE.drift[0] + Math.random() * (DEEP_SPACE.drift[1] - DEEP_SPACE.drift[0])) * 0.42,
+          alpha,
+          color,
+          phase: Math.random() * Math.PI * 2,
+          breathe: DEEP_SPACE.breatheFreq[0] + Math.random() * (DEEP_SPACE.breatheFreq[1] - DEEP_SPACE.breatheFreq[0]),
+          stretch: Math.random() < 0.28 ? (0.6 + Math.random() * 0.9) : 1.0
+        });
+      }
+
+      const nebulaColors = [
+        'rgba(72, 108, 155, 1)',
+        'rgba(95, 78, 138, 1)',
+        'rgba(58, 118, 122, 1)',
+        'rgba(128, 88, 72, 1)',
+        'rgba(78, 78, 125, 1)'
+      ];
+
+      for (let n = 0; n < DEEP_SPACE.nebulaComplexes; n++) {
+        // Keep the big free nebulae toward the outer regions so the center pattern reads clearly
+        const edgeBias = Math.random() < 0.5 ? (0.10 + Math.random() * 0.18) : (0.72 + Math.random() * 0.18);
+        const baseX = w * (Math.random() < 0.5 ? edgeBias : (0.25 + Math.random() * 0.5));
+        const baseY = h * (Math.random() < 0.55 ? edgeBias : (0.28 + Math.random() * 0.44));
+        const baseSize = 260 + Math.random() * 420;
+        const color = nebulaColors[n % nebulaColors.length];
+        const breatheFor = () =>
+          DEEP_SPACE.breatheFreq[0] + Math.random() * (DEEP_SPACE.breatheFreq[1] - DEEP_SPACE.breatheFreq[0]);
+
+        // Whole complex drifts as one coherent body, in a random direction
+        const sp = DEEP_SPACE.drift[0] + Math.random() * (DEEP_SPACE.drift[1] - DEEP_SPACE.drift[0]);
+        const dir = Math.random() * Math.PI * 2;
+        const core = {
+          x: baseX, y: baseY,
+          ax: Math.cos(dir) * sp,
+          ay: Math.sin(dir) * sp * 0.6,
+          pad: baseSize * 1.3
+        };
+        nebulaCores.push(core);
+
+        deepSpace.push({
+          type: 'nebula', core,
+          offAngle: 0, offDist: 0, orb: 0,
+          size: baseSize * 1.15,
+          alpha: DEEP_SPACE.nebulaMasterAlpha * (0.7 + Math.random() * 0.6),
+          color,
+          phase: Math.random() * Math.PI * 2,
+          breathe: breatheFor(),
+          isBase: true
+        });
+
+        const blobCount = 11 + Math.floor(Math.random() * 6);
+        for (let b = 0; b < blobCount; b++) {
+          const angle = Math.random() * Math.PI * 2;
+          const dist = (Math.random() * 0.42) * baseSize;
+
+          const size = baseSize * (0.12 + Math.random() * 0.38);
+          const alpha = DEEP_SPACE.nebulaMasterAlpha * (0.6 + Math.random() * 0.9);
+
+          deepSpace.push({
+            type: 'nebula', core,
+            offAngle: angle,
+            offDist: dist,
+            // Internal churn: each blob orbits the complex center, random direction
+            orb: (DEEP_SPACE.churnSpeed[0] + Math.random() * (DEEP_SPACE.churnSpeed[1] - DEEP_SPACE.churnSpeed[0]))
+                 * (Math.random() < 0.5 ? -1 : 1),
+            size, alpha, color,
+            phase: Math.random() * Math.PI * 2,
+            breathe: breatheFor(),
+            isBase: false
+          });
+        }
+      }
+    }
+
+    function updateDeepSpace() {
+      for (const e of deepSpace) {
+        if (e.type === 'nebula') {
+          e.offAngle += e.orb;
+          continue;
+        }
+        e.x += e.ax;
+        e.y += e.ay;
+        const pad = e.size * 0.9;
+        if (e.x < -pad) e.x = w + pad;
+        if (e.x > w + pad) e.x = -pad;
+        if (e.y < -pad) e.y = h + pad;
+        if (e.y > h + pad) e.y = -pad;
+      }
+
+      // Complexes move as one body and wrap with generous padding
+      for (const c of nebulaCores) {
+        c.x += c.ax;
+        c.y += c.ay;
+        if (c.x < -c.pad) c.x = w + c.pad;
+        if (c.x > w + c.pad) c.x = -c.pad;
+        if (c.y < -c.pad) c.y = h + c.pad;
+        if (c.y > h + c.pad) c.y = -c.pad;
+      }
+    }
+
+    function drawDeepSpace() {
+      ctx.save();
+      const t = Date.now() * 0.001;
+
+      for (const e of deepSpace) {
+        let ex = e.x, ey = e.y;
+        if (e.type === 'nebula') {
+          ex = e.core.x + Math.cos(e.offAngle) * e.offDist;
+          ey = e.core.y + Math.sin(e.offAngle) * e.offDist * 0.85;
+        }
+
+        const breath = 1 + DEEP_SPACE.breatheAmp * Math.sin(t * e.breathe + e.phase);
+        // Alpha shimmers on a slightly different rhythm than the size breathing
+        const a = e.alpha * (1 + DEEP_SPACE.alphaShimmer * Math.sin(t * e.breathe * 0.83 + e.phase + 2.1));
+
+        ctx.save();
+
+        if (e.type === 'band' && e.stretch && e.stretch !== 1) {
+          ctx.translate(ex, ey);
+          ctx.scale(e.stretch, 1);
+          ctx.translate(-ex, -ey);
+        }
+
+        const g = ctx.createRadialGradient(ex, ey, e.size * 0.06, ex, ey, e.size * breath);
+        g.addColorStop(0.0, e.color.replace('1)', `${a * (e.isBase ? 0.55 : 0.75)})`));
+        g.addColorStop(0.38, e.color.replace('1)', `${a * (e.isBase ? 0.28 : 0.38)})`));
+        g.addColorStop(1.0, 'rgba(0,0,0,0)');
+
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(ex, ey, e.size * breath, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    // ===================== FAST SHOOTING STARS =====================
+
+    function spawnMeteor() {
+      const roll = Math.random();
+      let type = 'normal';
+      if (roll < METEOR.rareChance) type = 'rare';
+      else if (roll < METEOR.rareChance + METEOR.fastChance) type = 'fast';
+
+      let life = METEOR.lifeMin + Math.random() * (METEOR.lifeMax - METEOR.lifeMin);
+      let speed = METEOR.speedMin + Math.random() * (METEOR.speedMax - METEOR.speedMin);
+      let len = METEOR.lengthMin + Math.random() * (METEOR.lengthMax - METEOR.lengthMin);
+
+      if (type === 'fast') {
+        speed *= METEOR.fastSpeedMul;
+        life *= METEOR.fastLifeMul;
+        len *= 1.18;
+      } else if (type === 'rare') {
+        speed *= METEOR.rareSpeedMul;
+        life *= METEOR.rareLifeMul;
+        len *= 1.3;
+      }
+
+      const angle = METEOR.baseAngle + (Math.random() - 0.5) * METEOR.angleJitter;
+
+      let sx, sy;
+      if (Math.random() < 0.55) {
+        sx = w * 0.22 + Math.random() * (w * 0.56);
+        sy = -11 - Math.random() * 42;
+      } else {
+        sx = w + 11 + Math.random() * 38;
+        sy = h * 0.015 + Math.random() * (h * 0.47);
+      }
+
+      const vx = Math.cos(angle) * speed;
+      const vy = Math.sin(angle) * speed;
+
+      let a;
+      if (type === 'rare') {
+        a = 0.47 + Math.random() * 0.21 + METEOR.rareExtraAlpha;
+      } else if (type === 'fast') {
+        a = 0.40 + Math.random() * 0.24;
+      } else {
+        const bright = Math.random() < METEOR.brightChance;
+        a = bright ? METEOR.alphaMax : (METEOR.alphaMin + Math.random() * (METEOR.alphaMax - METEOR.alphaMin) * 0.72);
+      }
+
+      meteors.push({
+        x: sx, y: sy, vx, vy, len,
+        life: 0, maxLife: life, alpha: a,
+        type, bright: type === 'normal' && Math.random() < 0.09
+      });
+    }
+
+    function updateMeteors() {
+      const now = performance.now();
+      if (now - lastSpawn > nextSpawnIn) {
+        spawnMeteor();
+        lastSpawn = now;
+        const avgMs = METEOR.avgInterval * 1000;
+        nextSpawnIn = -Math.log(Math.random()) * avgMs;
+        nextSpawnIn = Math.max(1600, Math.min(11800, nextSpawnIn));
+      }
+
+      for (let i = meteors.length - 1; i >= 0; i--) {
+        const m = meteors[i];
+        m.life += 1;
+        if (m.life > m.maxLife) {
+          meteors.splice(i, 1);
+          continue;
+        }
+        m.x += m.vx;
+        m.y += m.vy;
+      }
+    }
+
+    function drawMeteors() {
+      if (meteors.length === 0) return;
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+
+      for (const m of meteors) {
+        const t = m.life / m.maxLife;
+        const fade = Math.sin(t * Math.PI);
+        const a = m.alpha * fade;
+
+        const tx = m.x - m.vx * (m.len / Math.hypot(m.vx, m.vy));
+        const ty = m.y - m.vy * (m.len / Math.hypot(m.vx, m.vy));
+
+        if (m.type !== 'normal') {
+          const glowA = a * (m.type === 'rare' ? 0.21 : 0.15);
+          ctx.beginPath();
+          ctx.fillStyle = `rgba(${METEOR.tint[0]},${METEOR.tint[1]},${METEOR.tint[2]},${glowA})`;
+          ctx.arc(m.x, m.y, m.type === 'rare' ? 2.6 : 2.0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        const grad = ctx.createLinearGradient(m.x, m.y, tx, ty);
+        if (m.type === 'rare') {
+          grad.addColorStop(0.00, `rgba(255,250,232,${a * 1.05})`);
+          grad.addColorStop(0.15, `rgba(255,255,255,${a * 0.86})`);
+          grad.addColorStop(0.7, `rgba(255,255,255,${a * 0.15})`);
+          grad.addColorStop(1.00, 'rgba(255,255,255,0)');
+        } else {
+          grad.addColorStop(0.00, `rgba(${METEOR.tint[0]},${METEOR.tint[1]},${METEOR.tint[2]},${a})`);
+          grad.addColorStop(0.13, `rgba(255,255,255,${a * 0.82})`);
+          grad.addColorStop(0.78, `rgba(255,255,255,${a * 0.12})`);
+          grad.addColorStop(1.00, 'rgba(255,255,255,0)');
+        }
+
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = m.type === 'rare' ? 1.68 : (m.type === 'fast' ? 1.15 : (m.bright ? 1.58 : 1.15));
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(m.x, m.y);
+        ctx.lineTo(tx, ty);
+        ctx.stroke();
+
+        const headA = m.type === 'rare' ? a * 1.07 : a;
+        ctx.fillStyle = `rgba(255,255,255,${headA})`;
+        ctx.beginPath();
+        ctx.arc(m.x, m.y, m.type === 'rare' ? 1.18 : 0.86, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (m.type === 'rare' && t < 0.65) {
+          const tx2 = tx - m.vx * 0.55;
+          const ty2 = ty - m.vy * 0.55;
+          const g2 = ctx.createLinearGradient(m.x, m.y, tx2, ty2);
+          g2.addColorStop(0.0, `rgba(255,255,255,${a * 0.07})`);
+          g2.addColorStop(1.0, 'rgba(255,255,255,0)');
+          ctx.strokeStyle = g2;
+          ctx.lineWidth = 2.9;
+          ctx.beginPath();
+          ctx.moveTo(m.x, m.y);
+          ctx.lineTo(tx2, ty2);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
+    // ===================== STARS WITH VARIED RANDOM DRIFT =====================
+
+    function updateStars() {
+      const t = Date.now() * 0.001;
+
+      for (const s of stars) {
+        s.tw += s.speed;
+
+        let dx = s.driftVX || 0;
+        let dy = s.driftVY || 0;
+
+        const wobbleX = Math.sin(t * DRIFT.wobbleFreq * s.wobbleRate + s.wobblePhase) * DRIFT.wobbleAmp[s.layer];
+        const wobbleY = Math.cos(t * DRIFT.wobbleFreq * 0.7 * s.wobbleRate + s.wobblePhase * 1.3) * DRIFT.wobbleAmp[s.layer] * 0.6;
+
+        dx += wobbleX;
+        dy += wobbleY;
+
+        s.x += dx;
+        s.y += dy;
+
+        if (s.x < -5) s.x = w + 5;
+        if (s.x > w + 5) s.x = -5;
+        if (s.y < -5) s.y = h + 5;
+        if (s.y > h + 5) s.y = -5;
+      }
+    }
+
+    function drawStars() {
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      for (const s of stars) {
+        const alpha = s.base * (0.55 + 0.45 * Math.sin(s.tw));
+        const [tr, tg, tb] = s.tint;
+        ctx.beginPath();
+        ctx.fillStyle = `rgba(${tr},${tg},${tb},${alpha})`;
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // ===================== ARCANE LAYER =====================
+
+    const runes = [];
+    let runeRot = 0;
+
+    function makeRunes() {
+      runes.length = 0;
+      for (let i = 0; i < RUNES.count; i++) {
+        // Procedural rune: vertical spine + 1–3 diagonal branches
+        const strokes = [[0, -1, 0, 1]];
+        const branches = 1 + Math.floor(Math.random() * 3);
+        for (let b = 0; b < branches; b++) {
+          const y0 = -0.9 + Math.random() * 1.4;
+          const side = Math.random() < 0.5 ? -1 : 1;
+          const dy = (Math.random() < 0.5 ? -1 : 1) * (0.45 + Math.random() * 0.45);
+          strokes.push([0, y0, side * (0.55 + Math.random() * 0.4), Math.max(-1, Math.min(1, y0 + dy))]);
+        }
+        // Per-rune 3D sway rhythm: unique speeds/phases so glyphs tumble
+        // independently and never in sync
+        const sw = RUNES.sway;
+        runes.push({
+          strokes, glow: 0,
+          yawSpd: sw.speed[0] + Math.random() * (sw.speed[1] - sw.speed[0]),
+          pitchSpd: sw.speed[0] + Math.random() * (sw.speed[1] - sw.speed[0]),
+          rollSpd: sw.speed[0] + Math.random() * (sw.speed[1] - sw.speed[0]),
+          ph1: Math.random() * Math.PI * 2,
+          ph2: Math.random() * Math.PI * 2,
+          ph3: Math.random() * Math.PI * 2
+        });
+      }
+    }
+
+    function drawRunes() {
+      runeRot += RUNES.rotSpeed;
+      const minDim = Math.min(w, h);
+      const cx = w * CORE.cx;
+      const cy = h * CORE.cy;
+      const R = minDim * RUNES.radiusFrac;
+      const s = RUNES.size;
+      const [tr, tg, tb] = RUNES.tint;
+      const t = Date.now() * 0.001;
+      const sw = RUNES.sway;
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      ctx.lineWidth = RUNES.lineWidth;
+      ctx.lineCap = 'round';
+
+      for (let i = 0; i < runes.length; i++) {
+        const r = runes[i];
+
+        // Ambient shimmer: only while idle, a rune rarely glows on its own.
+        // During the ritual, activation/vanishing/reappearance is deliberate.
+        let boost = 0;
+        if (castState === 'idle') {
+          if (r.glow <= 0 && Math.random() < RUNES.glowChance) r.glow = RUNES.glowDur;
+          if (r.glow > 0) {
+            r.glow -= 1 / 60;
+            boost = Math.sin(Math.PI * (1 - Math.max(r.glow, 0) / RUNES.glowDur)) * (RUNES.glowBoost - 1) * 0.6;
+          }
+        } else {
+          r.glow = Math.max(0, r.glow - 1 / 60);
+        }
+
+        // Cast sequence activation dominates the ambient shimmer
+        const act = runeActivation(i);
+        if (act > 0) {
+          let castBoost = act * (RUNES.glowBoost - 1);
+          if (castState === 'hold') {
+            // Fully charged: the whole ring shimmers in anticipation
+            castBoost *= 1 + CAST.holdShimmer * Math.sin(castT * 9 + i * 0.7);
+          }
+          boost = Math.max(boost, castBoost);
+        }
+
+        const vis = runeVisibility(i);
+        if (vis <= 0.003) continue;
+
+        const angle = runeRot - Math.PI / 2 + (i / runes.length) * Math.PI * 2;
+
+        // --- Subtle 3D tumble: yaw/pitch/roll around the glyph's own center ---
+        const yaw = sw.yawAmp * Math.sin(t * r.yawSpd + r.ph1);
+        const pitch = sw.pitchAmp * Math.sin(t * r.pitchSpd + r.ph2);
+        const roll = sw.rollAmp * Math.sin(t * r.rollSpd + r.ph3);
+        const cr = Math.cos(roll), sr = Math.sin(roll);
+        const cyw = Math.cos(yaw), syw = Math.sin(yaw);
+        const cp = Math.cos(pitch), sp = Math.sin(pitch);
+
+        // Tiny positional bob — the glyph shifts sub-pixel while it turns
+        const x = cx + Math.cos(angle) * R + sw.bobAmp * Math.sin(t * r.yawSpd * 0.7 + r.ph2);
+        const y = cy + Math.sin(angle) * R * CONSTELLATION.squish + sw.bobAmp * 0.6 * Math.cos(t * r.pitchSpd * 0.7 + r.ph3);
+
+        // Glyphs facing slightly away read a touch dimmer: depth cue
+        const facing = 1 - sw.faceDim * (1 - cyw * cp);
+        const a = RUNES.alpha * (1 + boost) * facing * vis;
+
+        // Project each stroke endpoint: roll -> yaw -> pitch -> perspective
+        const proj = (px, py) => {
+          const rx = px * cr - py * sr;
+          const ry = px * sr + py * cr;
+          const x3 = rx * cyw;
+          let z3 = rx * syw;
+          const y3 = ry * cp - z3 * sp;
+          z3 = ry * sp + z3 * cp;
+          const persp = sw.persp / (sw.persp - z3);
+          return [x + x3 * persp * s, y + y3 * persp * s];
+        };
+
+        ctx.strokeStyle = `rgba(${tr},${tg},${tb},${a})`;
+        ctx.beginPath();
+        for (const [x1, y1, x2, y2] of r.strokes) {
+          const [ax, ay] = proj(x1, y1);
+          const [bx, by] = proj(x2, y2);
+          ctx.moveTo(ax, ay);
+          ctx.lineTo(bx, by);
+        }
+        ctx.stroke();
+
+        // Soft aura while glowing
+        if (boost > 0.15) {
+          const g = ctx.createRadialGradient(x, y, 0, x, y, s * 2.6);
+          g.addColorStop(0, `rgba(${tr},${tg},${tb},${a * 0.30})`);
+          g.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(x, y, s * 2.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+
+    const sparkles = [];
+
+    function newSparkle(startAgeFrac) {
+      const life = SPARKLES.life[0] + Math.random() * (SPARKLES.life[1] - SPARKLES.life[0]);
+      return {
+        ang: Math.random() * Math.PI * 2,
+        radFrac: SPARKLES.radFrac[0] + Math.random() * (SPARKLES.radFrac[1] - SPARKLES.radFrac[0]),
+        dir: Math.random() < 0.5 ? -1 : 1,
+        speedMul: 0.6 + Math.random() * 0.8,
+        size: SPARKLES.size[0] + Math.random() * (SPARKLES.size[1] - SPARKLES.size[0]),
+        bright: 0.5 + Math.random() * 0.5,
+        life,
+        age: startAgeFrac * life
+      };
+    }
+
+    function makeSparkles() {
+      sparkles.length = 0;
+      for (let i = 0; i < SPARKLES.count; i++) sparkles.push(newSparkle(Math.random()));
+    }
+
+    function drawSparkles() {
+      const minDim = Math.min(w, h);
+      const cx = w * CORE.cx;
+      const cy = h * CORE.cy;
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+
+      for (let i = 0; i < sparkles.length; i++) {
+        let sp = sparkles[i];
+        sp.age += 1 / 60;
+        if (sp.age >= sp.life) sp = sparkles[i] = newSparkle(0);
+        sp.ang += SPARKLES.orbitSpeed * sp.speedMul * sp.dir;
+
+        // Smooth fade in/out over the sparkle's life
+        const env = Math.pow(Math.sin(Math.PI * sp.age / sp.life), 1.5);
+        const a = SPARKLES.alphaMax * sp.bright * env;
+        if (a < 0.003) continue;
+
+        const r = minDim * sp.radFrac;
+        const x = cx + Math.cos(sp.ang) * r;
+        const y = cy + Math.sin(sp.ang) * r * CONSTELLATION.squish;
+
+        ctx.fillStyle = `rgba(225,235,255,${a})`;
+        ctx.beginPath();
+        ctx.arc(x, y, sp.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    let pulseP = -1;
+
+    // --- Cast state machine:
+    // idle -> charging -> hold -> vanish -> pulse(hidden runes) -> reappearing
+    let castState = 'idle';
+    let castT = 0;
+    let castWaitFrames = 0;
+    let castStartIdx = 0;
+    let castDir = 1;
+
+    function scheduleNextCast(first) {
+      const mul = first ? (0.25 + Math.random() * 0.5) : (0.6 + Math.random() * 0.9);
+      castWaitFrames = Math.floor(CAST.avgInterval * mul * 60);
+    }
+
+    function updateCast() {
+      if (castState === 'idle') {
+        if (--castWaitFrames > 0) return;
+        castState = 'charging';
+        castT = 0;
+        // Each cast starts at a random rune and runs a random direction
+        castStartIdx = Math.floor(Math.random() * RUNES.count);
+        castDir = Math.random() < 0.5 ? -1 : 1;
+        return;
+      }
+
+      castT += 1 / 60;
+      if (castState === 'charging' && castT >= CAST.chargeDur + CAST.rampDur) {
+        castState = 'hold';
+        castT = 0;
+      } else if (castState === 'hold' && castT >= CAST.holdDur) {
+        castState = 'vanish';
+        castT = 0;
+      } else if (castState === 'vanish' && castT >= CAST.vanishDur) {
+        castState = 'pulse';
+        castT = 0;
+        pulseP = 0; // the ring is gone; now the shockwave is released
+      } else if (castState === 'reappearing' && castT >= CAST.reappearDur + CAST.reappearRamp) {
+        castState = 'idle';
+        scheduleNextCast(false);
+      }
+    }
+
+    function castSeq(i) {
+      const n = RUNES.count;
+      return (((i - castStartIdx) * castDir) % n + n) % n / n;
+    }
+
+    // Per-rune activation level [0..1] during charge/hold/vanish.
+    // During pulse and reappearance the runes are inactive, low-opacity only.
+    function runeActivation(i) {
+      if (castState === 'hold' || castState === 'vanish') return 1;
+      if (castState === 'charging') {
+        const tOn = castSeq(i) * CAST.chargeDur;
+        return Math.max(0, Math.min(1, (castT - tOn) / CAST.rampDur));
+      }
+      return 0;
+    }
+
+    // Per-rune visibility multiplier [0..1]. This is separate from
+    // activation: the fully charged ring fades to zero before the pulse,
+    // stays gone during the pulse, then rebuilds one rune at a time.
+    function runeVisibility(i) {
+      if (castState === 'vanish') {
+        const u = Math.max(0, Math.min(1, castT / CAST.vanishDur));
+        return 1 - (u * u * (3 - 2 * u)); // smoothstep fade-out
+      }
+      if (castState === 'pulse') return 0;
+      if (castState === 'reappearing') {
+        const tOn = castSeq(i) * CAST.reappearDur;
+        return Math.max(0, Math.min(1, (castT - tOn) / CAST.reappearRamp));
+      }
+      return 1;
+    }
+
+    function drawPulse() {
+      if (pulseP < 0) return;
+      pulseP += 1 / (PULSE.dur * 60);
+      if (pulseP >= 1) {
+        pulseP = -1;
+        if (castState === 'pulse') {
+          castState = 'reappearing';
+          castT = 0;
+        }
+        return;
+      }
+
+      const minDim = Math.min(w, h);
+      const cx = w * CORE.cx;
+      const cy = h * CORE.cy;
+      // Mostly ease-out with a linear tail, so the ring is still calmly
+      // moving as it slides past the corners of the viewport
+      const ease = 0.3 * pulseP + 0.7 * (1 - Math.pow(1 - pulseP, 2));
+      const startR = minDim * PULSE.startFrac;
+      const endR = Math.hypot(w, h) * PULSE.edgeOvershoot; // beyond the farthest corner
+      const R = startR + (endR - startR) * ease;
+      // Rise quickly, then only soften a little: the ring disappears by
+      // leaving the screen, not by fading out
+      const env = Math.min(pulseP / 0.10, 1) * (1 - 0.40 * pulseP);
+      const a = PULSE.alpha * env;
+      const half = PULSE.width / 2;
+      const [tr, tg, tb] = PULSE.tint;
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      ctx.translate(cx, cy);
+      ctx.scale(1, CONSTELLATION.squish);
+
+      // Core flash right as the spell is cast
+      if (pulseP < 0.18) {
+        const fa = PULSE.flashAlpha * Math.sin(Math.PI * pulseP / 0.18);
+        const fr = minDim * PULSE.flashFrac;
+        const fg = ctx.createRadialGradient(0, 0, 0, 0, 0, fr);
+        fg.addColorStop(0.0, `rgba(235,240,255,${fa})`);
+        fg.addColorStop(0.5, `rgba(${tr},${tg},${tb},${fa * 0.4})`);
+        fg.addColorStop(1.0, 'rgba(0,0,0,0)');
+        ctx.fillStyle = fg;
+        ctx.beginPath();
+        ctx.arc(0, 0, fr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Thin soft glow annulus
+      const inner = Math.max(R - half, 0.01);
+      const outer = R + half;
+      const g = ctx.createRadialGradient(0, 0, inner, 0, 0, outer);
+      g.addColorStop(0.0, `rgba(${tr},${tg},${tb},0)`);
+      g.addColorStop(0.5, `rgba(${tr},${tg},${tb},${a})`);
+      g.addColorStop(1.0, `rgba(${tr},${tg},${tb},0)`);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, 0, outer, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Crisp bright leading rim — the actual shockwave edge
+      ctx.strokeStyle = `rgba(235,242,255,${PULSE.rimAlpha * env})`;
+      ctx.lineWidth = PULSE.rimWidth;
+      ctx.beginPath();
+      ctx.arc(0, 0, R, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Faint trailing echo ring, once the wave has traveled a bit
+      if (pulseP > 0.16) {
+        const ea = PULSE.echoAlpha * Math.sin(Math.PI * (pulseP - 0.16) / 0.84);
+        ctx.strokeStyle = `rgba(${tr},${tg},${tb},${ea})`;
+        ctx.lineWidth = PULSE.rimWidth * 0.8;
+        ctx.beginPath();
+        ctx.arc(0, 0, R * PULSE.echoLag, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    // ===================== WARP STARS =====================
+
+    const warpStars = [];
+    const warpQueue = [];   // pending spawn timestamps (ms)
+    let warpNextAt = 0;
+
+    function scheduleWarpBurst(now) {
+      const roll = Math.random();
+      let count, spread;
+
+      if (roll < WARP.lonerChance) {
+        // A single stray star in a random direction
+        count = 1;
+        spread = Math.PI;
+      } else if (roll < WARP.lonerChance + WARP.scatterChance) {
+        // Scatter burst: streaks spray outward all around the core
+        count = WARP.burstMin + 1 + Math.floor(Math.random() * (WARP.burstMax - WARP.burstMin));
+        spread = Math.PI;
+      } else {
+        // Cone burst: asymmetric, leaning toward one direction; the
+        // cone width itself varies per burst (tight jet vs. loose fan)
+        count = WARP.burstMin + Math.floor(Math.random() * (WARP.burstMax - WARP.burstMin + 1));
+        spread = WARP.coneSpread[0] + Math.random() * (WARP.coneSpread[1] - WARP.coneSpread[0]);
+      }
+
+      const baseAng = Math.random() * Math.PI * 2;
+      for (let i = 0; i < count; i++) {
+        warpQueue.push({
+          at: now + Math.random() * WARP.burstSpread * 1000,
+          ang: baseAng + (Math.random() - 0.5) * 2 * spread
+        });
+      }
+      const gap = -Math.log(Math.random()) * WARP.avgInterval * 1000;
+      warpNextAt = now + Math.max(WARP.minInterval * 1000, gap);
+    }
+
+    const rr = (range) => range[0] + Math.random() * (range[1] - range[0]);
+
+    function spawnWarpStar(ang) {
+      const cx = w * CORE.cx;
+      const cy = h * CORE.cy;
+      const r0 = Math.min(w, h) * rr(WARP.spawnFrac);
+      warpStars.push({
+        x: cx + Math.cos(ang) * r0,
+        y: cy + Math.sin(ang) * r0,
+        dx: Math.cos(ang),
+        dy: Math.sin(ang),
+        speed: rr(WARP.speedStart),
+        // Per-star physics: lazy drifters and eager rushers in one burst
+        accel: rr(WARP.accel),
+        maxSpeed: rr(WARP.maxSpeed),
+        tailMul: rr(WARP.tailMul),
+        alpha: rr(WARP.alpha)
+      });
+    }
+
+    function updateWarpStars() {
+      const now = performance.now();
+      if (now >= warpNextAt) scheduleWarpBurst(now);
+
+      for (let i = warpQueue.length - 1; i >= 0; i--) {
+        if (now >= warpQueue[i].at) {
+          spawnWarpStar(warpQueue[i].ang);
+          warpQueue.splice(i, 1);
+        }
+      }
+
+      for (let i = warpStars.length - 1; i >= 0; i--) {
+        const s = warpStars[i];
+        s.speed = Math.min(s.speed * s.accel, s.maxSpeed);
+        s.x += s.dx * s.speed;
+        s.y += s.dy * s.speed;
+        if (s.x < -90 || s.x > w + 90 || s.y < -90 || s.y > h + 90) warpStars.splice(i, 1);
+      }
+    }
+
+    function drawWarpStars() {
+      if (warpStars.length === 0) return;
+      const [tr, tg, tb] = WARP.tint;
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.lineCap = 'round';
+
+      for (const s of warpStars) {
+        // Fade in as it picks up speed, so streaks emerge gently near the core
+        const rise = Math.min(1, (s.speed - WARP.speedStart[0]) / 2.2);
+        const a = s.alpha * rise;
+        if (a < 0.01) continue;
+
+        const len = Math.min(s.speed * s.tailMul, WARP.tailMax);
+        const tx = s.x - s.dx * len;
+        const ty = s.y - s.dy * len;
+
+        const g = ctx.createLinearGradient(s.x, s.y, tx, ty);
+        g.addColorStop(0.0, `rgba(255,255,255,${a})`);
+        g.addColorStop(0.3, `rgba(${tr},${tg},${tb},${a * 0.5})`);
+        g.addColorStop(1.0, 'rgba(0,0,0,0)');
+        ctx.strokeStyle = g;
+        ctx.lineWidth = 0.8 + s.speed * 0.03;
+        ctx.beginPath();
+        ctx.moveTo(s.x, s.y);
+        ctx.lineTo(tx, ty);
+        ctx.stroke();
+
+        // Bright head point
+        ctx.fillStyle = `rgba(255,255,255,${a})`;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, 0.7 + s.speed * 0.02, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function makeWanderers() {
+      for (const p of WANDERERS) {
+        if (p.theta === undefined) p.theta = Math.random() * Math.PI * 2;
+      }
+    }
+
+    function drawWanderers() {
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+
+      for (const p of WANDERERS) {
+        const ring = RINGS[p.ring];
+        p.theta += p.speed;
+        const [x, y] = ringPoint(ring, p.theta);
+
+        // Same depth cue as the ring motes: dimmer on the back half
+        const depthDim = Math.sin(p.theta) < 0 ? 0.6 : 1.0;
+        const a = p.alpha * depthDim;
+        const [tr, tg, tb] = p.tint;
+
+        const g = ctx.createRadialGradient(x, y, 0, x, y, p.haloR);
+        g.addColorStop(0, `rgba(${tr},${tg},${tb},${a * 0.5})`);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(x, y, p.haloR, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = `rgba(${tr},${tg},${tb},${a})`;
+        ctx.beginPath();
+        ctx.arc(x, y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function drawVignette() {
+      const g = ctx.createRadialGradient(
+        w / 2, h / 2, Math.min(w, h) * 0.42,
+        w / 2, h / 2, Math.hypot(w, h) * 0.56
+      );
+      g.addColorStop(0, 'rgba(2,4,12,0)');
+      g.addColorStop(1, `rgba(2,4,12,${VIGNETTE.alpha})`);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    // ===================== EXTRAPLANAR WARP (WebGL post-pass) =====================
+
+    const fxCanvas = document.getElementById('fx');
+    let gl = null, fxTimeLoc = null, fxResLoc = null;
+
+    const FX_FRAG = `
+      precision highp float;
+      uniform sampler2D uTex;
+      uniform vec2 uRes;
+      uniform float uTime;
+
+      const float SIZE       = ${FX.size.toFixed(4)};
+      const float WAVES      = ${FX.waves.toFixed(4)};
+      const float CAUSTIC    = ${FX.caustic.toFixed(4)};
+      const float LAYERING   = ${FX.layering.toFixed(4)};
+      const float HIGHLIGHTS = ${FX.highlights.toFixed(4)};
+      const vec3  TINT       = vec3(${FX.tint.map(v => v.toFixed(4)).join(', ')});
+
+      mat2 rotate2D(float r) {
+        return mat2(cos(r), sin(r), -sin(r), cos(r));
+      }
+
+      // Ashima/Gustavson 2D simplex noise (via paper-design/shaders)
+      vec3 permute(vec3 x) { return mod(((x * 34.0) + 1.0) * x, 289.0); }
+      float snoise(vec2 v) {
+        const vec4 C = vec4(0.211324865405187, 0.366025403784439,
+          -0.577350269189626, 0.024390243902439);
+        vec2 i = floor(v + dot(v, C.yy));
+        vec2 x0 = v - i + dot(i, C.xx);
+        vec2 i1;
+        i1 = (x0.x > x0.y) ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+        vec4 x12 = x0.xyxy + C.xxzz;
+        x12.xy -= i1;
+        i = mod(i, 289.0);
+        vec3 p = permute(permute(i.y + vec3(0.0, i1.y, 1.0))
+          + i.x + vec3(0.0, i1.x, 1.0));
+        vec3 m = max(0.5 - vec3(dot(x0, x0), dot(x12.xy, x12.xy),
+            dot(x12.zw, x12.zw)), 0.0);
+        m = m * m;
+        m = m * m;
+        vec3 x = 2.0 * fract(p * C.www) - 1.0;
+        vec3 h = abs(x) - 0.5;
+        vec3 ox = floor(x + 0.5);
+        vec3 a0 = x - ox;
+        m *= 1.79284291400159 - 0.85373472095314 * (a0 * a0 + h * h);
+        vec3 g;
+        g.x = a0.x * x0.x + h.x * x0.y;
+        g.yz = a0.yz * x12.xz + h.yz * x12.yw;
+        return 130.0 * dot(m, g);
+      }
+
+      // zozuar recursive fractal caustic noise
+      float causticNoise(vec2 uv, float t, float scale) {
+        vec2 n = vec2(.1);
+        vec2 N = vec2(.1);
+        mat2 m = rotate2D(.5);
+        for (int j = 0; j < 6; j++) {
+          uv *= m;
+          n *= m;
+          vec2 q = uv * scale + float(j) + n + (.5 + .5 * float(j)) * (mod(float(j), 2.) - 1.) * t;
+          n += sin(q);
+          N += cos(q) / scale;
+          scale *= 1.1;
+        }
+        return (N.x + N.y + 1.);
+      }
+
+      void main() {
+        vec2 imageUV = gl_FragCoord.xy / uRes;
+        float aspect = uRes.x / uRes.y;
+        vec2 p = (imageUV - 0.5) * vec2(aspect, 1.0);
+        p /= (0.01 + 0.09 * SIZE);
+
+        float t = uTime;
+
+        // Slow lateral wave field, independent of the caustic web
+        float wn = snoise((0.3 + 0.1 * sin(t)) * 0.1 * p + vec2(0.0, 0.4 * t));
+
+        // Primary + finer secondary caustic layers, squared to sharpen webbing
+        float c = causticNoise(p + WAVES * vec2(1., -1.) * wn, 2.0 * t, 1.5);
+        c += LAYERING * causticNoise(p + 2.0 * WAVES * vec2(1., -1.) * wn, 1.5 * t, 2.0);
+        c = c * c;
+
+        // Refract the scene lookup along both fields
+        vec2 uv = imageUV;
+        float wd = 0.1 * WAVES * wn;
+        uv += vec2(wd, -wd);
+        uv += CAUSTIC * 0.02 * c;
+
+        vec3 col = texture2D(uTex, uv).rgb;
+
+        // Caustic shimmer that mostly rides on existing light so deep
+        // space stays black; a whisper of ambient web is kept visible.
+        float cc = max(-0.2, c);
+        float lum = dot(col, vec3(0.30, 0.45, 0.25));
+        // Ambient floor raised vs 19: the caustic web stays faintly
+        // readable even over empty black space at the screen edges
+        col += TINT * (HIGHLIGHTS * 0.05 * cc * (0.5 + 0.5 * wn) * (0.16 + 2.2 * lum));
+
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `;
+
+    function initFX() {
+      if (!FX.enabled) { fxCanvas.style.display = 'none'; return; }
+      try {
+        gl = fxCanvas.getContext('webgl', { antialias: false, depth: false, stencil: false, alpha: false });
+      } catch (e) { gl = null; }
+      if (!gl) { fxCanvas.style.display = 'none'; return; }
+
+      const compile = (type, src) => {
+        const sh = gl.createShader(type);
+        gl.shaderSource(sh, src);
+        gl.compileShader(sh);
+        if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+          console.warn('[fx] shader compile failed:', gl.getShaderInfoLog(sh));
+          return null;
+        }
+        return sh;
+      };
+
+      const vs = compile(gl.VERTEX_SHADER, 'attribute vec2 p; void main() { gl_Position = vec4(p, 0., 1.); }');
+      const fs = compile(gl.FRAGMENT_SHADER, FX_FRAG);
+      if (!vs || !fs) { gl = null; fxCanvas.style.display = 'none'; return; }
+
+      const prog = gl.createProgram();
+      gl.attachShader(prog, vs);
+      gl.attachShader(prog, fs);
+      gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+        console.warn('[fx] program link failed:', gl.getProgramInfoLog(prog));
+        gl = null; fxCanvas.style.display = 'none'; return;
+      }
+      gl.useProgram(prog);
+
+      // Fullscreen triangle
+      const buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+      const loc = gl.getAttribLocation(prog, 'p');
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+      // Scene canvas becomes the offscreen source texture
+      const tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+
+      fxTimeLoc = gl.getUniformLocation(prog, 'uTime');
+      fxResLoc = gl.getUniformLocation(prog, 'uRes');
+
+      canvas.style.visibility = 'hidden';
+      resizeFX();
+    }
+
+    function resizeFX() {
+      if (!gl) return;
+      fxCanvas.width = Math.floor(w * dpr);
+      fxCanvas.height = Math.floor(h * dpr);
+      gl.viewport(0, 0, fxCanvas.width, fxCanvas.height);
+    }
+
+    function fxRender() {
+      if (!gl) return;
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, canvas);
+      gl.uniform1f(fxTimeLoc, performance.now() * 0.001 * FX.timeScale);
+      gl.uniform2f(fxResLoc, fxCanvas.width, fxCanvas.height);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+
+    // ===================== FRAME =====================
+
+    function frame() {
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, w, h);
+
+      armRotation += CORE.rotSpeed;
+      for (const ring of RINGS) ring.phase += ring.orbitSpeed;
+
+      updateDeepSpace();
+      drawDeepSpace();
+
+      updateFilaments();
+      drawFilaments();
+      drawGalaxies();
+
+      drawCore();
+      updateCast();
+      drawPulse(); // shockwave rides the warped scene: it bends with space
+      drawRings();
+      drawWanderers();
+      drawSparkles();
+
+      updateStars();
+      drawStars();
+
+      updateHeroes();
+      drawHeroes();
+
+      updateMeteors();
+      drawMeteors();
+
+      updateWarpStars();
+      drawWarpStars();
+
+      drawVignette();
+
+      // Magic circle on the unwarped overlay: immune to the warp so its
+      // symmetry always stays intact
+      ctx = octx;
+      ctx.clearRect(0, 0, w, h);
+      drawRunes();
+      drawConstellation();
+      ctx = sceneCtx;
+
+      fxRender();
+
+      requestAnimationFrame(frame);
+    }
+
+    function setupUI() {
+      const info = document.getElementById('info');
+      let hidden = false;
+      function toggle() { hidden = !hidden; info.classList.toggle('hidden', hidden); }
+      window.addEventListener('keydown', (e) => {
+        if (e.key.toLowerCase() === 'h') toggle();
+        if (e.key === '?') { info.classList.remove('hidden'); hidden = false; }
+      });
+      info.addEventListener('click', () => { if (!hidden) toggle(); });
+      console.log('%c[20-arcane-fabric-drift] 19 + lineless inner ring, cosmic-web filaments, distant galaxies, ambient caustic floor.', 'color:#555');
+    }
+
+    // ===================== BOOT =====================
+
+    resize();
+    initFX();
+    makeStars();
+    makeDeepSpace();
+    makeFilaments();
+    makeGalaxies();
+    makeCore();
+    makeRings();
+    makeHeroes();
+    makeRunes();
+    makeSparkles();
+    makeWanderers();
+    scheduleNextCast(true);
+    warpNextAt = performance.now() + (5 + Math.random() * 10) * 1000;
+    requestAnimationFrame(frame);
+    setupUI();
+
+    setTimeout(() => {
+      lastSpawn = performance.now();
+      nextSpawnIn = 2200 + Math.random() * 2600;
+    }, 800);
+
+    window.addEventListener('resize', () => {
+      resize();
+      resizeFX();
+      makeStars();
+      makeDeepSpace();
+      makeFilaments();
+      makeGalaxies();
+      makeCore();
+      makeRings();
+      makeHeroes();
+      makeRunes();
+      makeSparkles();
+    });
+
+    setTimeout(() => wrap.classList.add('visible'), 650);
+  </script>
+</body>
+</html>

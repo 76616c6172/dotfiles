@@ -1,0 +1,4 @@
+source=https://github.com/stnly/pi-grok
+tag=v0.6.0
+commit=921d58668a9774e097108317eda1ece727f671c4
+audited=2026-07-10T03:59:32Z

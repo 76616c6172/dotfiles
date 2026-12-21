@@ -1,0 +1,312 @@
+// Zed settings
+//
+// For information on how to configure Zed, see the Zed
+// documentation: https://zed.dev/docs/configuring-zed
+//
+// To see all of Zed's default settings without changing your
+// custom settings, run `zed: open default settings` from the
+// command palette (cmd-shift-p / ctrl-shift-p)
+{
+  "hide_mouse": "on_typing_and_movement",
+  "relative_line_numbers": false,
+  // "minimap": { "hide": "auto", "display_in": "active_editor" },
+  "show_edit_predictions": true,
+  "edit_predictions": {
+    "disabled_globs": [
+      "**/.secret",
+      "**/.env",
+      ".env",
+      "**/.secret*",
+      "**/.secrets",
+      "**/.secrets*",
+      "**/__pycache__",
+      "terraform.tfstate",
+      "terraform.tfvars.secrets ",
+      "**/.git",
+      "**/.svn",
+      "**/.hg",
+      "**/CVS",
+      "**/.DS_Store",
+      "**/Thumbs.db",
+      "**/.classpath",
+      "**/.settings"
+    ],
+    "mode": "subtle",
+    "copilot": {
+      "proxy": null,
+      "proxy_no_verify": null
+    },
+    "enabled_in_text_threads": false
+  },
+  "agent": {
+    "inline_assistant_model": {
+      "provider": "anthropic",
+      "model": "claude-3-5-sonnet-latest"
+    },
+    "default_model": {
+      "provider": "anthropic",
+      // aws
+      //"model": "anthropic.claude-3-5-haiku-20241022-v1:0"
+      //"model": "claude-3-5-sonnet-latest"
+      "model": "claude-3-5-sonnet-latest"
+    }
+  },
+  "file_types": {
+    "Python": ["mojo"]
+  },
+  "file_scan_exclusions": [
+    "**/.secret",
+    "**/.secret*",
+    "**/.secrets",
+    "**/.secrets*",
+    "**/__pycache__",
+    "terraform.tfstate",
+    "terraform.tfvars.secrets ",
+    "**/.git",
+    "**/.svn",
+    "**/.hg",
+    "**/CVS",
+    "**/.DS_Store",
+    "**/Thumbs.db",
+    "**/.classpath",
+    "**/.settings"
+  ],
+  "gutter": {
+    "folds": false,
+    "code_actions": true
+  },
+  "indent_guides": {
+    "enabled": false,
+    "line_width": 1,
+    "active_line_width": 2,
+    "coloring": "fixed",
+    "background_coloring": "disabled"
+  },
+  // line height
+  "buffer_line_height": "comfortable",
+  "hard_tabs": false,
+  "tab_size": 2,
+  "translate_tabs_to_spaces": true,
+  "tab_bar": {
+    "show": true,
+    "show_nav_history_buttons": false
+  },
+  "theme": {
+    "mode": "system",
+    "light": "Nox Oscura Dusk",
+    "dark": "Nox Oscura Dusk"
+  },
+  "git": {
+    "inline_blame": {
+      "enabled": false
+    }
+  },
+  "scrollbar": {
+    "show": "auto",
+    "cursors": true,
+    "git_diff": false,
+    "search_results": true,
+    "selected_text": true,
+    "selected_symbol": true,
+    "diagnostics": "all",
+    "axes": {
+      "horizontal": false,
+      "vertical": false //set to false to hide scrollbar but keep minimap
+    }
+  },
+  "experimental.theme_overrides": {
+    "background.appearance": "transparent",
+    "background.opacity": 0.8,
+    //Midnight
+    //"editor.active_line.background": "#08080b",
+    //Dusk
+    //"editor.active_line.background": "#131419",
+    "syntax": {
+      "comment": {
+        //"font_style": "italic"
+      },
+      "string": {
+        //"color": "#00AA00"
+      }
+    }
+    //    "editor.background": "#1d1e20", // Main editor area
+    //    "panel.background": "#1d1e20", // Side panels
+    //    "statusBar.background": "#1d1e20", // Status bar
+    //    "activityBar.background": "#1d1e20", // Activity bar
+    //    "sideBar.background": "#1d1e20", // Sidebar container
+    //    "terminal.background": "#1d1e20", // Terminal background
+    //    "input.background": "#1d1e20", // Input fields
+    //    "dropdown.background": "#1d1e20", // Dropdown menus
+    //    "list.background": "#1d1e20", // Lists and trees
+    //    "tree.rowBackground": "#1d1e20", // Tree views
+    //    "editorGroup.background": "#1d1e20", // Editor group headers
+    //    "editorGroup.border": "#1d1e20", // Editor group borders
+    //    "tab.activeBackground": "#1d1e20", // Active tab background
+    //    "tab.inactiveBackground": "#1d1e20", // Inactive tab backgrounds
+    //    "breadcrumb.background": "#1d1e20", // Breadcrumb navigation
+    //    "scrollbarSlider.background": "#1d1e20", // Scrollbar slider
+    //    "scrollbarSlider.hoverBackground": "#1d1e20" // Scrollbar hover
+  },
+  "inlay_hints": {
+    "enabled": false,
+    "show_type_hints": true,
+    "show_parameter_hints": true,
+    "show_other_hints": true
+  },
+  "features": {
+    "edit_prediction_provider": "zed"
+  },
+  "telemetry": {
+    "metrics": false,
+    "diagnostics": false
+  },
+  "diagnostics": {
+    "include_warnings": false,
+    "inline": {
+      "enabled": false,
+      "update_debounce_ms": 150,
+      "padding": 4,
+      //"min_column": 75,
+      "max_severity": null
+    }
+  },
+  "vim_mode": true,
+  "vim": {
+    "cursor_shape": {
+      "normal": "block",
+      "insert": "bar",
+      "replace": "block",
+      "visual": "underline"
+    }
+  },
+  //"buffer_font_family": "Red Hat Mono",
+  "buffer_font_family": "Maple Mono",
+  //"buffer_font_family": "CommitMono0x",
+  //"buffer_font_family": "Indicate Mono",
+  //"buffer_font_family": "DM Mono",
+  //"buffer_font_family": "Indicate Mono",
+  //buffer_font_family": "ABC Whyte Semi-Mono Inktrap",
+  //"buffer_font_family": "Reddit Mono",
+  //"ui_font_size": 13,
+  //"buffer_font_size": 12,
+  "ui_font_size": 13,
+  //"buffer_font_size": 13,
+  "buffer_font_size": 13,
+  //
+  //"buffer_font_family": "CozetteVector",
+  //"ui_font_size": 15,
+  //"buffer_font_size": 14,
+  "lsp": {
+    "mojo-lsp": {
+      "binary": {
+        "path": "magic",
+        "arguments": ["run", "mojo-lsp-server"]
+      }
+    },
+    "ruff": {
+      "initialization_options": {
+        "settings": {
+          "indent-width": 2,
+          "line-spacing": 1,
+          "indent-style": "space",
+          "format": {
+            "max_blank_lines": 1,
+            "line-spacing": 1,
+            "indent-style": "space",
+            "indent-width": 2,
+            "quote-style": "preserve"
+          },
+          "lineLength": 1000,
+          "showSyntaxErrors": true,
+          "lint": {
+            "select": ["ALL"],
+            "ignore": [
+              "D100",
+              "D101",
+              "D104",
+              "D102",
+              "D103",
+              "D107",
+              "S101",
+              "E501",
+              "F405",
+              "F403",
+              "ANN201",
+              "ANN202",
+              "ANN204",
+              "ANN206",
+              "E741", //ambig var name
+              "Q000",
+              "INP001", //import related
+              "DOC201", //return doc
+              "T201", // ??
+              "E305", //indents
+              "E302", //indents
+              "E114", //indent
+              "E111", // indent multiple of 4
+              "CPY001", // top copyright notice
+              "PLR6301", // class method or..
+              "ANN001", // missing type annotation
+              "ANN002",
+              "ANN003",
+              "ARG002", // missing arg
+              "FA100", // typing
+              "FA102", // typing
+              "N802", // lowercase names
+              "ISC001", //string concat in python related
+              "PLR0913"
+            ]
+          }
+        }
+      }
+    },
+    "pyright": {
+      "settings": {
+        "python.analysis": {
+          "typeCheckingMode": "off",
+          "diagnosticMode": "off",
+          "reportCallIssue": "none",
+          "reportWildcardImportFromLibrary": "none"
+        }
+      }
+    }
+  },
+  "languages": {
+    "Mojo": {
+      "language_servers": ["mojo-lsp"]
+    },
+    "TypeScript": {
+      "show_edit_predictions": true
+    },
+    "Go": {
+      "show_edit_predictions": true
+    },
+    "Python": {
+      "show_edit_predictions": true,
+      "auto_indent_on_paste": true,
+      "tab_size": 2,
+      "language_servers": ["pyright", "ruff"],
+      "format_on_save": "off",
+      "indent-width": 2,
+      "line-spacing": 1,
+      "indent-style": "space",
+      "remove_trailing_whitespace_on_save": true,
+      "ensure_final_newline_on_save": true,
+      "formatter": [
+        {
+          "code_actions": {
+            "source.organizeImports.ruff": true,
+            "source.fixAll.ruff": true
+          }
+        },
+        {
+          "language_server": {
+            "name": "ruff"
+
+            //"name": "pyright"
+          }
+        }
+      ]
+    }
+  }
+}

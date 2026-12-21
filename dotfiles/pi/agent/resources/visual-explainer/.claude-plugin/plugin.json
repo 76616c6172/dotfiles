@@ -1,0 +1,11 @@
+{
+  "name": "visual-explainer",
+  "description": "Generate restrained technical HTML posts for diagrams, reviews, plans, recaps, slides, and data tables",
+  "version": "0.8.0-nox-technical",
+  "author": {
+    "name": "nicobailon"
+  },
+  "repository": "https://github.com/nicobailon/visual-explainer",
+  "license": "MIT",
+  "skills": ["./"]
+}

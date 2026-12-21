@@ -1,0 +1,91 @@
+# ────────────────────────────────────────────────────────────
+# Bashtop theme - Oscura Dusk
+# Based on the VS Code theme Oscura
+# ────────────────────────────────────────────────────────────
+
+# Colors should be in 6 or 2 character hexadecimal or single spaced rgb decimal: "#RRGGBB", "#BW" or "0-255 0-255 0-255"
+# example for white: "#ffffff", "#ff" or "255 255 255".
+
+# All graphs and meters can be gradients
+# For single color graphs leave "mid" and "end" variable empty.
+# Use "start" and "end" variables for two color gradient
+# Use "start", "mid" and "end" for three color gradient
+
+# Main background, empty for terminal default, need to be empty if you want transparent background
+theme[main_bg]="#131419"
+
+# Main text color
+theme[main_fg]="#E6E6E6"
+
+# Title color for boxes (Using Python Class/Markdown Heading color)
+theme[title]="#E6E7A3"
+
+# Highlight color for keyboard shortcuts (Using Peach/Number color)
+theme[hi_fg]="#F9B98C"
+
+# Background color of selected item in processes box (Using Debugging Green)
+theme[selected_bg]="#4EBE96"
+
+# Foreground color of selected item in processes box (High contrast dark)
+theme[selected_fg]="#131419"
+
+# Color of inactive/disabled text (Comment color)
+theme[inactive_fg]="#46474F"
+
+# Misc colors for processes box including mini cpu graphs, details memory graph and details status text
+theme[proc_misc]="#868F97"
+
+# Cpu box outline color (Bracket color)
+theme[cpu_box]="#5C6974"
+
+# Memory/disks box outline color
+theme[mem_box]="#5C6974"
+
+# Net up/down box outline color
+theme[net_box]="#5C6974"
+
+# Processes box outline color
+theme[proc_box]="#5C6974"
+
+# Box divider line and small boxes line color (Line Number color)
+theme[div_line]="#32333B"
+
+# Temperature graph colors (Teal -> Yellow -> Red)
+theme[temp_start]="#4EBE96"
+theme[temp_mid]="#E6E7A3"
+theme[temp_end]="#FF5C5C"
+
+# CPU graph colors (Teal -> Yellow -> Red)
+theme[cpu_start]="#4EBE96"
+theme[cpu_mid]="#E6E7A3"
+theme[cpu_end]="#FF5C5C"
+
+# Mem/Disk free meter (Teal -> Blue)
+theme[free_start]="#4EBE96"
+theme[free_mid]=""
+theme[free_end]="#479FFA"
+
+# Mem/Disk cached meter (Blue -> Peach)
+theme[cached_start]="#479FFA"
+theme[cached_mid]=""
+theme[cached_end]="#F9B98C"
+
+# Mem/Disk available meter (Teal -> Yellow)
+theme[available_start]="#4EBE96"
+theme[available_mid]=""
+theme[available_end]="#E6E7A3"
+
+# Mem/Disk used meter (Green -> Peach -> Red)
+theme[used_start]="#4EBE96"
+theme[used_mid]="#F9B98C"
+theme[used_end]="#FF5C5C"
+
+# Download graph colors (Blue -> Teal)
+theme[download_start]="#479FFA"
+theme[download_mid]="#4EBE96"
+theme[download_end]="#E6E7A3"
+
+# Upload graph colors (Blue -> Peach)
+theme[upload_start]="#479FFA"
+theme[upload_mid]="#F9B98C"
+theme[upload_end]="#FF5C5C"

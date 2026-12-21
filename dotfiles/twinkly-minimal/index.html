@@ -1,0 +1,172 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Minimal Twinkly Starfields — White on Black</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      background: #0a0b0f;
+      color: #b8bccf;
+      font-family: system-ui, -apple-system, Inter, sans-serif;
+      line-height: 1.5;
+    }
+    .header {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 42px 20px 26px;
+      text-align: center;
+    }
+    h1 {
+      font-size: 32px;
+      font-weight: 600;
+      margin: 0 0 8px;
+      color: #d8dbe9;
+      letter-spacing: -0.025em;
+    }
+    .subtitle {
+      color: #7d829b;
+      font-size: 15px;
+      max-width: 520px;
+      margin: 0 auto;
+    }
+    .note {
+      max-width: 720px;
+      margin: 22px auto 0;
+      background: rgba(140, 150, 180, 0.06);
+      border: 1px solid rgba(140, 150, 180, 0.1);
+      border-radius: 10px;
+      padding: 13px 18px;
+      font-size: 13.2px;
+      color: #9aa0b8;
+    }
+    .grid {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 18px 18px 50px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(295px, 1fr));
+      gap: 14px;
+    }
+    .card {
+      background: #111318;
+      border: 1px solid #22263a;
+      border-radius: 11px;
+      padding: 16px 17px 15px;
+    }
+    .card h3 {
+      margin: 0 0 5px;
+      font-size: 14.2px;
+      font-weight: 600;
+      color: #cfd3e3;
+    }
+    .desc {
+      font-size: 12.6px;
+      color: #8f94ad;
+      margin-bottom: 12px;
+      line-height: 1.42;
+    }
+    .meta {
+      font-size: 11.3px;
+      color: #63687e;
+      margin-bottom: 11px;
+    }
+    .btn {
+      display: inline-block;
+      background: #1a1d2b;
+      color: #c4c8db;
+      border: 1px solid #2a2f45;
+      padding: 6px 12px 7px;
+      border-radius: 7px;
+      font-size: 11.8px;
+      text-decoration: none;
+      font-weight: 500;
+    }
+    .btn:hover {
+      background: #21263a;
+      border-color: #3a405c;
+    }
+    .footer {
+      text-align: center;
+      padding: 20px;
+      font-size: 11px;
+      color: #555a70;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>minimal white-on-black starfields</h1>
+    <p class="subtitle">Focused on the animation speed + visual interest level you liked in the original <code>index.html</code>, but stripped down.</p>
+
+    <div class="note">
+      <strong>What changed from your preferred original:</strong><br>
+      • No colored curves / nebula washes at all (or extremely faint)<br>
+      • No grey glow halos on larger stars — pure crisp white dots only<br>
+      • More stars, smaller on average ("small but many")<br>
+      • Explored 7 different twinkle cadences while keeping the gentle upward drift motion<br>
+      • Pure black background, maximum minimalism
+    </div>
+  </div>
+
+  <div class="grid">
+
+    <div class="card">
+      <h3>01 — Classic Upward</h3>
+      <div class="desc">Closest to the original you liked. Simple phase accumulator + upward drift with tiny x jitter. Clean white dots, classic gentle breathing on almost every star.</div>
+      <div class="meta">Best starting point • ~720 stars</div>
+      <a class="btn" href="01-classic-upward.html" target="_blank">Open 01 →</a>
+    </div>
+
+    <div class="card">
+      <h3>02 — Dense Pure</h3>
+      <div class="desc">980 very small crisp dots. Same classic twinkle math, but denser and more delicate. Lower modulation so the field stays calm even with higher count.</div>
+      <div class="meta">For maximum "starry sky" texture without busyness</div>
+      <a class="btn" href="02-dense-pure.html" target="_blank">Open 02 →</a>
+    </div>
+
+    <div class="card">
+      <h3>03 — Layered Drift</h3>
+      <div class="desc">Three layers scrolling upward at different speeds (far layer slowest). Gives a nice subtle depth/parallax while preserving the exact motion character you preferred.</div>
+      <div class="meta">Subtle 3D volume + your favorite scrolling feel</div>
+      <a class="btn" href="03-layered-drift.html" target="_blank">Open 03 →</a>
+    </div>
+
+    <div class="card">
+      <h3>04 — Two-Frequency</h3>
+      <div class="desc">Every star has two independent phase accumulators (one fast, one very slow). The combined modulation is richer and less obviously periodic than single-sine, while still very calm.</div>
+      <div class="meta">Nice middle ground between simple and interesting</div>
+      <a class="btn" href="04-two-freq.html" target="_blank">Open 04 →</a>
+    </div>
+
+    <div class="card">
+      <h3>05 — Variable Cadence Groups</h3>
+      <div class="desc">Stars are divided into four behavioral groups with different modulation depths (some almost static, some breathe more). This creates the most natural "right amount of chaos" — different parts of the sky feel alive at different times.</div>
+      <div class="meta"><strong>Strong recommendation</strong> for the chaos level you described</div>
+      <a class="btn" href="05-variable-cadence.html" target="_blank">Open 05 →</a>
+    </div>
+
+    <div class="card">
+      <h3>06 — Eased Pulse</h3>
+      <div class="desc">Same upward drift + accumulator, but the brightness curve is shaped with a power function instead of raw sine. Changes the personality of the twinkle (softer peaks, slightly more organic).</div>
+      <div class="meta">Different "feel" with almost no extra code</div>
+      <a class="btn" href="06-eased-pulse.html" target="_blank">Open 06 →</a>
+    </div>
+
+    <div class="card">
+      <h3>07 — Subtle Random Walk</h3>
+      <div class="desc">Most stars have almost fixed brightness. Very occasionally (and very slowly) they drift toward a new brightness target. Least periodic of the set — feels the most "alive and natural" with almost no obvious rhythm.</div>
+      <div class="meta">For when you want zero "pattern" sensation</div>
+      <a class="btn" href="07-subtle-walk.html" target="_blank">Open 07 →</a>
+    </div>
+
+  </div>
+
+  <div class="footer">
+    All files are completely standalone. Open several at once and compare side-by-side or fullscreen.<br>
+    Pure white dots on pure black. No glows, no colored washes. Just the twinkling + gentle motion you liked, refined.
+  </div>
+</body>
+</html>

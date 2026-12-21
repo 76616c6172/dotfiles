@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>dotfiles · Wallpaper Atlas</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #101116; color: #e5dfd5; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: radial-gradient(ellipse at top right, #292432, transparent 65%); }
+    main { max-width: 1100px; margin: auto; padding: 64px 24px; }
+    h1 { font-size: clamp(2.4rem, 6vw, 4rem); letter-spacing: -.05em; margin: 12px 0; }
+    h2 { margin: 0 0 12px; font-size: 1.4rem; }
+    p { line-height: 1.7; color: #bdb7ae; max-width: 80ch; }
+    .eyebrow { color: #d7b987; letter-spacing: .16em; text-transform: uppercase; font-size: .8rem; }
+    .stats, nav { display: flex; flex-wrap: wrap; gap: 12px 24px; margin: 24px 0; }
+    .stats span { border: 1px solid #46414a; border-radius: 24px; padding: 8px 16px; }
+    a { color: #e5c897; text-underline-offset: 4px; }
+    a:hover { color: #fff1d6; }
+    a:focus-visible { outline: 2px solid #e5c897; outline-offset: 5px; }
+    section { margin-top: 44px; scroll-margin-top: 24px; }
+    ul { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 12px; }
+    li a { display: block; height: 100%; padding: 18px; background: #191a21; border: 1px solid #34323b; border-radius: 12px; text-decoration: none; }
+    li a:hover { border-color: #9f8969; background: #222129; }
+    small { display: block; color: #a8a3ad; margin-top: 8px; line-height: 1.5; }
+    .note { border-left: 2px solid #aa8f65; padding-left: 18px; }
+    code { font-size: .9em; overflow-wrap: anywhere; }
+    footer { margin-top: 48px; padding-top: 20px; border-top: 1px solid #34323b; color: #a8a3ad; line-height: 1.6; }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="eyebrow">dotfiles / animation experiments</div>
+    <h1>Wallpaper Atlas</h1>
+    <p>From twinkling stars to deep, painterly drift. A map of every wallpaper HTML prototype currently in this repository, grouped by family and numbered within each series.</p>
+    <div class="stats"><span>33 distinct prototypes</span><span>2 existing galleries</span><span>No installation needed</span></div>
+    <p class="note">Start with <a href="dotfiles/23-varied-drift-deep-gentle.html">23 · Gentle Drift</a>. The portrait experiments (26 and 28) require local assets not distributed here. This index runs no animations in the background.</p>
+    <nav aria-label="Wallpaper families">
+      <a href="#original">Original</a><a href="#twinkly">Twinkly</a><a href="#minimal">Minimal</a><a href="#drift">Varied &amp; Deep Drift</a><a href="#galleries">Galleries</a><a href="#system">Rendering system</a>
+    </nav>
+  </header>
+
+  <section id="original">
+    <h2>Original study <small>1 prototype</small></h2>
+    <ul><li><a href="dotfiles/index.html">Star Background Replica<small>The original index.html — preserved unchanged.</small></a></li></ul>
+  </section>
+
+  <section id="twinkly">
+    <h2>Twinkly starfields <small>8 prototypes · original refined + v1–v7</small></h2>
+    <ul>
+      <li><a href="dotfiles/index-twinkly.html">Original Refined</a></li>
+      <li><a href="dotfiles/index-twinkly-v1-parallax.html">V1 · Gentle Parallax</a></li>
+      <li><a href="dotfiles/index-twinkly-v2-sparse.html">V2 · Sparse Meditation</a></li>
+      <li><a href="dotfiles/index-twinkly-v3-dense.html">V3 · Dense Cosmic Dust</a></li>
+      <li><a href="dotfiles/index-twinkly-v4-organic.html">V4 · Organic Multi-Wave</a></li>
+      <li><a href="dotfiles/index-twinkly-v5-forward.html">V5 · Gentle Forward Flight</a></li>
+      <li><a href="dotfiles/index-twinkly-v6-orbital.html">V6 · Slow Orbital Swirl</a></li>
+      <li><a href="dotfiles/index-twinkly-v7-nebula.html">V7 · Veil Nebula</a></li>
+    </ul>
+  </section>
+
+  <section id="minimal">
+    <h2>Minimal studies <small>9 prototypes · 00–07 + standalone layered drift</small></h2>
+    <p>White-on-black starfield experiments. The two “03” files have different contents, so both are included.</p>
+    <ul>
+      <li><a href="dotfiles/twinkly-minimal/00-base.html">00 · Base Template</a></li>
+      <li><a href="dotfiles/twinkly-minimal/01-classic-upward.html">01 · Classic Upward</a></li>
+      <li><a href="dotfiles/twinkly-minimal/02-dense-pure.html">02 · Dense Pure</a></li>
+      <li><a href="dotfiles/twinkly-minimal/03-layered-drift.html">03 · Layered Drift<small>Minimal-series version</small></a></li>
+      <li><a href="dotfiles/03-layered-drift.html">03 · Layered Drift — standalone<small>Separate version in dotfiles/</small></a></li>
+      <li><a href="dotfiles/twinkly-minimal/04-two-freq.html">04 · Two-Frequency Twinkle</a></li>
+      <li><a href="dotfiles/twinkly-minimal/05-variable-cadence.html">05 · Variable Cadence Groups</a></li>
+      <li><a href="dotfiles/twinkly-minimal/06-eased-pulse.html">06 · Eased / Non-Sine Pulse</a></li>
+      <li><a href="dotfiles/twinkly-minimal/07-subtle-walk.html">07 · Subtle Random Walk</a></li>
+    </ul>
+  </section>
+
+  <section id="drift">
+    <h2>Varied &amp; deep drift <small>15 prototypes · 15–29</small></h2>
+    <ul>
+      <li><a href="dotfiles/15-varied-drift.html">15 · Varied Drift</a></li>
+      <li><a href="dotfiles/16-varied-drift-dense.html">16 · Varied Drift Dense</a></li>
+      <li><a href="dotfiles/17-varied-drift-deep.html">17 · Deep Core Drift</a></li>
+      <li><a href="dotfiles/18-varied-drift-deep-magnificent.html">18 · Magnificent Deep Core Drift</a></li>
+      <li><a href="dotfiles/19-varied-drift-deep-arcane.html">19 · Arcane Deep Core Drift</a></li>
+      <li><a href="dotfiles/20-varied-drift-deep-fabric.html">20 · Arcane Fabric Drift</a></li>
+      <li><a href="dotfiles/21-varied-drift-deep-fabric.html">21 · Arcane Fabric Drift</a></li>
+      <li><a href="dotfiles/22-varied-drift-deep-ocean.html">22 · Vast Ocean Drift</a></li>
+      <li><a href="dotfiles/23-varied-drift-deep-gentle.html">23 · Gentle Drift<small>Previous desktop default: 50 fps / 48-second loop</small></a></li>
+      <li><a href="dotfiles/24-varied-drift-deep-painterly.html">24 · Painterly Drift</a></li>
+      <li><a href="dotfiles/25-varied-drift-deep-painterly-subtle.html">25 · Subtle Painterly Drift</a></li>
+      <li><a href="dotfiles/26-varied-drift-rubin-presence.html">26 · Rubin Presence<small>Gentle Drift + a vast, softly appearing ASCII portrait. Local artwork required.</small></a></li>
+      <li><a href="dotfiles/27-varied-drift-deep-vigil.html">27 · Vigil<small>Another periodic ASCII presence variation.</small></a></li>
+      <li><a href="dotfiles/28-varied-drift-rubin-ascension.html">28 · Rubin Ascension<small>Mysterious veil reveal → turn inward → approving nod → turn away. Local artwork required: 42% presence / 50% motion, 25 fps / 112-second loop.</small></a></li>
+      <li><a href="dotfiles/29-varied-drift-deep-vigil-epic.html">29 · Vigil Epic<small>Epic variation of the separate Vigil branch.</small></a></li>
+    </ul>
+  </section>
+
+  <section id="galleries">
+    <h2>Existing galleries <small>2 navigation pages · not counted as iterations</small></h2>
+    <ul>
+      <li><a href="dotfiles/index-twinkly-gallery.html">Twinkly Starfield Variations<small>Original twinkly comparison gallery</small></a></li>
+      <li><a href="dotfiles/twinkly-minimal/index.html">Minimal Twinkly Starfields<small>Original white-on-black comparison gallery</small></a></li>
+    </ul>
+  </section>
+
+  <section id="system">
+    <h2>From browser prototype to desktop wallpaper</h2>
+    <p>The HTML files are browser-based visual references. <a href="bin/omarchy-subtle-bg"><code>bin/omarchy-subtle-bg</code></a> contains offline renderers for selected designs, caches their frames / animated GIF loops, and plays them through awww/swww rather than running a browser as the desktop wallpaper. Its basic frame-switching mode also supports swaybg. It is not a generic HTML-to-wallpaper converter.</p>
+    <p><a href="bin/omarchy-subtle-bg-painterly.py"><code>bin/omarchy-subtle-bg-painterly.py</code></a> adds the v25 painterly post-process to rendered v23 frames. <a href="bin/omarchy-subtle-bg-rubin.py"><code>bin/omarchy-subtle-bg-rubin.py</code></a> renders the approved v28 browser scene into a validated GIF. <a href="dotfiles/hypr/autostart.lua"><code>dotfiles/hypr/autostart.lua</code></a> selects v28 using <code>omarchy-subtle-bg start-rubin-ascension 25</code>.</p>
+    <p>Browsing these pages does not change your desktop wallpaper. Open this index directly from disk; no server, dependencies, or network access required.</p>
+  </section>
+  <footer>Inventory: 35 wallpaper HTML files, excluding this new index and unrelated HTML elsewhere in the repo. This counts files present now, not deleted versions from Git history. Numbering gaps are preserved.</footer>
+</main>
+</body>
+</html>

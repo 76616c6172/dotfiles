@@ -1,0 +1,64 @@
+# Oscura Dusk for superfile
+# Created to match the btop "Oscura Dusk" theme
+# Author: Grok (2025)
+
+# Code syntax highlight theme (catppuccin-macchiato works great with Oscura)
+code_syntax_highlight = "github-dark"
+
+# ========= Border =========
+file_panel_border = "#32333B"      # div_line
+sidebar_border    = "#32333B"
+footer_border     = "#32333B"
+
+# ========= Border Active =========
+file_panel_border_active = "#4EBE96"   # selected_bg (debugging green / teal)
+sidebar_border_active    = "#F9B98C"   # hi_fg (peach / peach)
+footer_border_active     = "#479FFA"   # blue accent
+modal_border_active      = "#4EBE96"
+
+# ========= Background (bg) =========
+full_screen_bg = "#131419"
+file_panel_bg  = "#131419"
+sidebar_bg     = "#131419"
+footer_bg      = "#131419"
+modal_bg       = "#131419"
+
+# ========= Foreground (fg) =========
+full_screen_fg = "#E6E6E6"
+file_panel_fg  = "#E6E6E6"
+sidebar_fg     = "#E6E6E6"
+footer_fg      = "#E6E6E6"
+modal_fg       = "#E6E6E6"
+
+# ========= Special Color =========
+cursor  = "#F9B98C"     # peach (hi_fg)
+correct = "#4EBE96"     # teal/green success
+error   = "#FF5C5C"     # red
+hint    = "#479FFA"     # blue
+cancel  = "#F9B98C"     # peach again for cancel (matches btop hi_fg)
+
+# Two-color gradient used in many places in Oscura (teal → peach)
+gradient_color = ["#4EBEBe96", "#F9B98C"]
+
+# ========= File Panel Special Items =========
+file_panel_top_directory_icon = "#4EBE96"   # teal accent
+file_panel_top_path           = "#E6E7A3"   # yellowish title color
+file_panel_item_selected_fg   = "#131419"   # dark bg for high contrast
+file_panel_item_selected_bg   = "#4EBE96"   # same as btop selected_bg
+
+# ========= Sidebar Special Items =========
+sidebar_title               = "#E6E7A3"   # title yellow
+sidebar_item_selected_fg    = "#131419"
+sidebar_item_selected_bg    = "#4EBE96"   # teal highlight
+sidebar_divider             = "#32333B"   # same as borders
+
+# ========= Modal Special Items =========
+modal_cancel_fg = "#131419"
+modal_cancel_bg = "#F9B98C"     # peach cancel button
+
+modal_confirm_fg = "#131419"
+modal_confirm_bg = "#4EBE96"    # teal confirm button (feels like "success")
+
+# ========= Help Menu =========
+help_menu_hotkey = "#479FFA"    # blue for shortcuts
+help_menu_title  = "#E6E7A3"    # yellowish title

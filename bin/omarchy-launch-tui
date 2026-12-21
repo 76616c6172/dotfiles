@@ -1,0 +1,31 @@
+#!/bin/bash
+
+# Launch Omarchy TUI commands in Foot without changing xdg-terminal-exec's default terminal.
+# Shadows ~/.local/share/omarchy/bin/omarchy-launch-tui via ~/.local/bin PATH precedence.
+
+if (($# == 0)); then
+  echo "Usage: omarchy-launch-tui <command> [args...]"
+  exit 1
+fi
+
+if [[ -n ${OMARCHY_TUI_APP_ID:-} ]]; then
+  app_id="$OMARCHY_TUI_APP_ID"
+else
+  command_name="$1"
+  [[ $command_name =~ ^([^[:space:]]+) ]] && command_name="${BASH_REMATCH[1]}"
+  app_suffix=$(basename "$command_name")
+  app_suffix=$(printf '%s' "$app_suffix" | tr -c 'A-Za-z0-9_.-' '-')
+  app_id="org.omarchy.$app_suffix"
+fi
+
+if (($# == 1)) && [[ $1 =~ [[:space:]] ]]; then
+  command=(bash -lc "$1")
+else
+  command=("$@")
+fi
+
+foot_socket="${OMARCHY_FOOT_SOCKET:-${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/foot.sock}"
+if [[ ! -S $foot_socket ]]; then
+  systemctl --user start foot-server.service 2>/dev/null || true
+fi
+exec setsid uwsm-app -- footclient -s "$foot_socket" -a "$app_id" -e "${command[@]}"

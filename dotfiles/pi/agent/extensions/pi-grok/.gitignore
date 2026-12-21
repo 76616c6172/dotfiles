@@ -1,0 +1,8 @@
+node_modules/
+package-lock.json
+.pi/
+*.js
+*.js.map
+*.d.ts
+*.d.ts.map
+!package.json

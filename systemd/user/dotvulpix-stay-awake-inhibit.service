@@ -1,0 +1,19 @@
+[Unit]
+Description=Block sleep and lid-close while Omarchy Stay Awake is enabled
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/dotvulpix-stay-awake-inhibit
+Restart=on-failure
+RestartSec=2s
+KillMode=control-group
+# Needs logind inhibit + inotify on the state dir.
+NoNewPrivileges=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=graphical-session.target

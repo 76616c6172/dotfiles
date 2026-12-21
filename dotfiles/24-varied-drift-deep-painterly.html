@@ -1,0 +1,1729 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Culture • 24 Painterly Drift</title>
+  <style>
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: #000000;
+      overflow: hidden;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    .bg-wrap {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 2.2s ease;
+    }
+    .bg-wrap.visible { opacity: 1; }
+    canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    #info {
+      position: fixed;
+      top: 20px;
+      left: 20px;
+      background: rgba(0,0,0,0.55);
+      color: #aaa;
+      font-size: 12px;
+      padding: 9px 13px;
+      border-radius: 6px;
+      pointer-events: auto;
+      max-width: 440px;
+      line-height: 1.4;
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255,255,255,0.08);
+      z-index: 10;
+      transition: opacity 0.4s ease;
+    }
+    #info.hidden { opacity: 0; pointer-events: none; }
+    #info h1 {
+      margin: 0 0 4px;
+      font-size: 13px;
+      font-weight: 500;
+      color: #ccc;
+      letter-spacing: 0.3px;
+    }
+    #info .desc {
+      margin-bottom: 7px;
+      opacity: 0.85;
+    }
+    #info .hint {
+      font-size: 10.5px;
+      opacity: 0.6;
+    }
+    #info kbd {
+      font-family: ui-monospace, monospace;
+      background: rgba(255,255,255,0.1);
+      padding: 1px 4px;
+      border-radius: 3px;
+    }
+  </style>
+</head>
+<body>
+  <div class="bg-wrap" id="bgWrap">
+    <canvas id="bg"></canvas>
+    <canvas id="fx"></canvas>
+  </div>
+
+  <div id="info">
+    <h1>24 • Painterly Drift</h1>
+    <div class="desc">
+      Gentle Drift rebuilt as a bold painted color field. Large ragged daubs,
+      five-value grouping and opaque underpainting pull the nearly-black nebulae
+      into readable navy, teal, rust, ochre and cream masses. Dry-brush edges and
+      dragged pigment stay clearly visible at wallpaper scale, while bright star
+      cores remain crisp over the heavier paint.<br>
+      The composition and ocean-slow movement remain unchanged from 23.
+    </div>
+    <div class="hint">Press <kbd>h</kbd> to hide. Main strength controls: wash / marks / pigment / grain / lift. Structure controls: brushPx / smear / tonalSteps / palette.</div>
+  </div>
+
+  <script>
+    // =====================================================
+    // 24 Painterly Drift
+    // Based on 23-varied-drift-deep-gentle.html
+    // Changes over 23:
+    //   - Bold multi-scale brush stamps and colored underpainting.
+    //   - Strong five-value grouping and large directional source daubs.
+    //   - Assertive cool-dark / warm-light palette separation.
+    //   - Bright star cores preserved as anchors above the paint.
+    // =====================================================
+
+    // -------------------- TUNING --------------------
+
+    const METEOR = {
+      avgInterval: 11,
+      lifeMin: 70,
+      lifeMax: 140,
+      speedMin: 1.4,
+      speedMax: 2.6,
+      lengthMin: 38,
+      lengthMax: 92,
+      alphaMin: 0.28,
+      alphaMax: 0.52,
+      brightChance: 0.10,
+
+      fastChance: 0.08,
+      fastSpeedMul: 1.7,
+      fastLifeMul: 0.70,
+
+      rareChance: 0.05,
+      rareSpeedMul: 1.45,
+      rareLifeMul: 1.20,
+      rareExtraAlpha: 0.08,
+
+      baseAngle: -0.82,
+      angleJitter: 0.31,
+      tint: [232, 228, 216]
+    };
+
+    // Per-star randomized drift (4 layers now: farfield, far, mid, near)
+    const DRIFT = {
+      baseUp: [0.004, 0.007, 0.012, 0.017],
+      maxAngleDev: [0.28, 0.45, 1.05, 1.8],
+
+      strongDriftChance: 0.22,
+      strongAngleMul: 1.55,
+      strongSpeedMul: 1.55,
+
+      wobbleAmp: [0.12, 0.18, 0.28, 0.40],
+      wobbleFreq: 0.00022,
+    };
+
+    // Loose magical glyphs: a few procedural runes that drift and
+    // tumble through the field. Not a circle, not a cast — just dust.
+    const GLYPHS = {
+      count: 11,
+      alpha: 0.055,
+      size: [5.0, 8.5],
+      lineWidth: 0.55,
+      tint: [220, 210, 186],
+      speedMul: [0.55, 1.15],
+      tumble: {
+        yawAmp: 0.55,
+        pitchAmp: 0.34,
+        rollAmp: 0.14,
+        speed: [0.07, 0.18],
+        persp: 4.2,
+        faceDim: 0.22
+      }
+    };
+
+    const DEEP_SPACE = {
+      bandElements: 68,
+      bandMasterAlpha: 0.012,
+      bandTilt: -0.36,
+
+      nebulaComplexes: 5,
+      nebulaMasterAlpha: 0.0125, // warm nebulae so the ripple has something to ride
+
+      // px per frame — slow but genuinely visible crawl (~0.5–1 px/s)
+      drift: [0.008, 0.016],
+
+      // Internal churn: blobs slowly orbit their complex center (rad per frame)
+      churnSpeed: [0.00010, 0.00024],
+
+      // Breathing: 35–70 s periods; size swells + alpha shimmers off-phase
+      breatheFreq: [0.09, 0.18],
+      breatheAmp: 0.16,
+      alphaShimmer: 0.25
+    };
+
+    // === Cosmic-web filaments: faint curved dust strands spanning the
+    // whole screen. They give the extraplanar warp visible structure to
+    // bend everywhere, not just near the bright core. ===
+    const FILAMENTS = {
+      count: 9,
+      blobsMin: 26,
+      blobsMax: 42,
+      sizeMin: 26,           // blob radius range in px
+      sizeMax: 62,
+      alpha: 0.010,
+      stepFrac: [0.020, 0.032], // path step length (fraction of max dim)
+      curl: 0.24,            // heading random-walk per step (radians)
+      drift: [0.005, 0.012], // whole-strand drift px/frame
+      breatheFreq: [0.06, 0.13],
+      breatheAmp: 0.16,
+      shimmer: 0.30,         // alpha ripple traveling along the strand
+      colors: [
+        'rgba(122, 126, 138, 1)',  // cool slate
+        'rgba(118, 110, 108, 1)',  // warm ash
+        'rgba(132, 128, 118, 1)',  // pale dust
+        'rgba(98, 92, 88, 1)'      // umber
+      ]
+    };
+
+    // === Distant galaxies: tiny elliptical smudges scattered across the
+    // screen — compact features that wobble visibly under the warp. ===
+    const GALAXIES = {
+      count: 14,
+      sizeMin: 7,
+      sizeMax: 18,
+      alpha: [0.028, 0.058],
+      squish: [0.32, 0.68],  // ellipse minor/major ratio
+      drift: 0.004,          // very slow, random directions
+      breatheFreq: [0.05, 0.11],
+      tints: [
+        [210, 212, 220],
+        [214, 204, 190],
+        [198, 206, 210],
+        [196, 188, 178]
+      ]
+    };
+
+    // === Central galactic core + spiral arm pattern ===
+    const CORE = {
+      // Relative center position
+      cx: 0.5,
+      cy: 0.5,
+
+      // Soft central glow
+      glowRadiusFrac: 0.46,      // fraction of min(w,h)
+      glowAlpha: 0.038,
+      glowBreatheAmp: 0.10,
+      glowBreatheFreq: 0.045,    // slow breathing (Hz-ish scaled below)
+
+      // Slow warm<->cool shift of the core glow (very long period)
+      glowShiftFreq: 0.021,
+
+      // Spiral arms of faint nebula dust
+      arms: 3,
+      blobsPerArm: 40,
+      armAlpha: 0.0115,          // master alpha per blob
+      armStartRadiusFrac: 0.045, // inner spiral radius (fraction of min dim)
+      armGrowth: 0.30,           // log-spiral growth rate
+      armTurns: 1.9,             // how far each arm winds (in full turns)
+      armMaxRadiusFrac: 0.44,    // clamp arms inside this radius
+      rotSpeed: 0.00004,         // radians per frame — a slow, just-perceivable swirl
+      armColors: [
+        'rgba(138, 142, 158, 1)',   // cool dust
+        'rgba(132, 122, 128, 1)',   // ash violet
+        'rgba(158, 148, 132, 1)'    // pale ivory
+      ],
+      innerColor: 'rgba(198, 188, 168, 1)',
+      innerRadiusFrac: 0.13
+    };
+
+    const LAYERS = [
+      { n: 980, r: [0.10, 0.30], base: [0.03, 0.17], speed: [0.005, 0.013], driftMul: 0.30 }, // farfield
+      { n: 720, r: [0.18, 0.48], base: [0.06, 0.31], speed: [0.007, 0.018], driftMul: 0.55 },
+      { n: 420, r: [0.26, 0.72], base: [0.09, 0.46], speed: [0.011, 0.027], driftMul: 1.0 },
+      { n: 180, r: [0.38, 0.95], base: [0.17, 0.59], speed: [0.016, 0.034], driftMul: 1.65 }
+    ];
+
+    // Extra stars biased toward the screen edges so the field feels
+    // vast and busy out at the periphery, not just around the core.
+    const EDGE_FIELD = {
+      n: 2100,
+      r: [0.10, 0.40],
+      base: [0.03, 0.20],
+      speed: [0.005, 0.016],
+      sidePow: 0.38,        // lower = stronger push toward left/right
+      innerKeep: 0.07,      // almost none allowed near the core
+      centerHole: 0.28,     // middle fraction of width to avoid
+      layerWeights: [0.48, 0.32, 0.15, 0.05]
+    };
+
+    // Slow current-streams: shared drift, slightly curved, hard to read
+    // as a pattern during a loop. Ocean-current feel, not a constellation.
+    const CURRENTS = {
+      count: 8,
+      membersMin: 24,
+      membersMax: 44,
+      lengthFrac: [0.30, 0.62],
+      thickness: [16, 40],
+      speedMul: [0.55, 0.95],
+      edgeBias: 0.86
+    };
+
+    // Star color temperature per layer (far = cool, near = warm-white)
+    const LAYER_TINTS = [
+      { cool: 0.34, warm: 0.18 },
+      { cool: 0.26, warm: 0.22 },
+      { cool: 0.18, warm: 0.26 },
+      { cool: 0.12, warm: 0.30 }
+    ];
+    const TINT_COOL = [202, 206, 216];  // pale steel
+    const TINT_WARM = [240, 222, 186];  // soft champagne
+
+    // Loose star clusters (members share one drift vector)
+    const CLUSTERS = {
+      count: 12,
+      membersMin: 16,
+      membersMax: 32,
+      radiusMin: 24,
+      radiusMax: 68,
+      edgeBias: 0.84
+    };
+
+    // Hero stars: slightly larger, soft halo + faint cross glint
+    const HEROES = {
+      count: 16,
+      alphaMin: 0.30,
+      alphaMax: 0.52,
+      glintLen: [10, 22],
+      haloR: [7, 15],
+      // Twinkle fast enough to clearly read as alive (period ~5–13 s)
+      twSpeedMin: 0.008,
+      twSpeedMax: 0.020
+    };
+
+    // Warm bronze vignette: quieter than 22 so the gold sits back.
+    const VIGNETTE = { alpha: 0.18, rgb: [8, 7, 8] };
+
+    // Painterly WebGL post-pass. This is deliberately more than a texture filter:
+    // large directional samples simplify the source, then procedural ragged brush
+    // stamps lay in a bold navy/teal and rust/ochre/cream underpainting. Strong
+    // value grouping and dry edges make the marks readable at wallpaper scale.
+    // Bright point cores remain crisp anchors above the heavier paint treatment.
+    // Falls back to the plain 2D canvas if WebGL is unavailable.
+    const FX = {
+      enabled: true,
+      size: 1.18,
+      waves: 0.039,
+      caustic: 0.012,
+      layering: 0.41,
+      highlights: 0.18,
+      haze: 0.0050,
+      timeScale: 0.28,
+      brushPx: 22.0,      // physical-pixel reach of directional source daubs
+      smear: 0.80,        // source simplification; stars are restored afterward
+      pigment: 0.62,      // strong value grouping without crushing deepest black
+      grain: 0.16,        // canvas tooth + long directional dry-brush breakup
+      tonalSteps: 5.0,    // intentionally bold families of dark / mid / light
+      palette: 0.68,      // navy/teal shadows against ochre/cream lights
+      wash: 1.35,         // bright, broad underpainting over the dim source
+      marks: 1.15,        // clearly visible multi-scale ragged brush stamps
+      lift: 0.82,         // gives near-black nebulae enough body to hold paint
+      tint: [0.88, 0.78, 0.58]  // quiet champagne caustic light
+    };
+    // ------------------------------------------------
+
+    const wrap = document.getElementById('bgWrap');
+    const canvas = document.getElementById('bg');
+    const sceneCtx = canvas.getContext('2d');
+    let ctx = sceneCtx;
+
+    let w = 0, h = 0;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    const stars = [];
+    const deepSpace = [];
+    const nebulaCores = [];
+    const meteors = [];
+    const armBlobs = [];
+    const heroes = [];
+    const filaments = [];
+    const galaxies = [];
+
+    let armRotation = 0;
+
+    let lastSpawn = 0;
+    let nextSpawnIn = 0;
+
+    function resize() {
+      w = window.innerWidth;
+      h = window.innerHeight;
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+      sceneCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function pickWeightedLayer() {
+      const weights = EDGE_FIELD.layerWeights;
+      let roll = Math.random();
+      for (let i = 0; i < weights.length; i++) {
+        roll -= weights[i];
+        if (roll <= 0) return i;
+      }
+      return weights.length - 1;
+    }
+
+    // Rejection-sample toward the left/right flanks so extra stars crowd
+    // the sides instead of stacking on the galactic core.
+    function edgePoint() {
+      const hole = EDGE_FIELD.centerHole;
+      for (let tries = 0; tries < 22; tries++) {
+        const x = Math.random() * w;
+        const y = Math.random() * h;
+        const nx = Math.abs(x / w - 0.5) * 2; // 0 at center, 1 at left/right rim
+        if (nx < hole && Math.random() > EDGE_FIELD.innerKeep) continue;
+        if (Math.random() < Math.pow(nx, EDGE_FIELD.sidePow) || Math.random() < EDGE_FIELD.innerKeep) {
+          return [x, y];
+        }
+      }
+      // Fallback: park it on a left or right band
+      const side = Math.random() < 0.5;
+      return [side ? Math.random() * w * 0.22 : w * (0.78 + Math.random() * 0.22), Math.random() * h];
+    }
+
+    function wrapXY(s, pad) {
+      if (s.x < -pad) s.x = w + pad;
+      else if (s.x > w + pad) s.x = -pad;
+      if (s.y < -pad) s.y = h + pad;
+      else if (s.y > h + pad) s.y = -pad;
+    }
+
+    function pushStar(opts) {
+      stars.push({
+        x: opts.x,
+        y: opts.y,
+        r: opts.r,
+        base: opts.base,
+        tw: Math.random() * Math.PI * 2,
+        speed: opts.speed,
+        layer: opts.layer,
+        tint: opts.tint || pickTint(opts.layer),
+        driftVX: opts.driftVX || 0,
+        driftVY: opts.driftVY || 0,
+        isStrongDrift: !!opts.isStrong,
+        wobblePhase: Math.random() * Math.PI * 2,
+        wobbleRate: 0.6 + Math.random() * 0.8,
+      });
+    }
+
+    function pickTint(layer) {
+      const t = LAYER_TINTS[layer];
+      const roll = Math.random();
+      if (roll < t.cool) return TINT_COOL;
+      if (roll < t.cool + t.warm) return TINT_WARM;
+      return [255, 255, 255];
+    }
+
+    function makeStarDrift(li) {
+      const isStrong = Math.random() < DRIFT.strongDriftChance;
+      let angleDev = (Math.random() - 0.5) * 2 * DRIFT.maxAngleDev[li];
+      if (isStrong) angleDev *= DRIFT.strongAngleMul;
+      const driftAngle = -Math.PI / 2 + angleDev;
+      let driftSpeed = DRIFT.baseUp[li] * (0.82 + Math.random() * 0.36);
+      if (isStrong) driftSpeed *= DRIFT.strongSpeedMul;
+      return {
+        isStrong,
+        driftVX: Math.cos(driftAngle) * driftSpeed,
+        driftVY: Math.sin(driftAngle) * driftSpeed
+      };
+    }
+
+    function makeStars() {
+      stars.length = 0;
+
+      for (let li = 0; li < LAYERS.length; li++) {
+        const L = LAYERS[li];
+
+        for (let i = 0; i < L.n; i++) {
+          const drift = makeStarDrift(li);
+          const base = L.base[0] + Math.random() * (L.base[1] - L.base[0]);
+          let twSpeed = L.speed[0] + Math.random() * (L.speed[1] - L.speed[0]);
+          // Bright stars must never look frozen: guarantee a visible twinkle rate
+          if (base > 0.40) twSpeed = Math.max(twSpeed, 0.020);
+          else if (base > 0.28) twSpeed = Math.max(twSpeed, 0.014);
+
+          const pos = Math.random() < 0.78 ? edgePoint() : [Math.random() * w, Math.random() * h];
+          pushStar({
+            x: pos[0],
+            y: pos[1],
+            r: L.r[0] + Math.random() * (L.r[1] - L.r[0]),
+            base,
+            speed: twSpeed,
+            layer: li,
+            ...drift
+          });
+        }
+      }
+
+      // --- Edge-biased field: same star language, crowded toward the rim ---
+      for (let i = 0; i < EDGE_FIELD.n; i++) {
+        const li = pickWeightedLayer();
+        const drift = makeStarDrift(li);
+        const [x, y] = edgePoint();
+        const base = EDGE_FIELD.base[0] + Math.random() * (EDGE_FIELD.base[1] - EDGE_FIELD.base[0]);
+        let twSpeed = EDGE_FIELD.speed[0] + Math.random() * (EDGE_FIELD.speed[1] - EDGE_FIELD.speed[0]);
+        if (base > 0.28) twSpeed = Math.max(twSpeed, 0.014);
+        pushStar({
+          x, y,
+          r: EDGE_FIELD.r[0] + Math.random() * (EDGE_FIELD.r[1] - EDGE_FIELD.r[0]),
+          base,
+          speed: twSpeed,
+          layer: li,
+          tint: Math.random() < 0.55 ? pickTint(li) : (Math.random() < 0.5 ? TINT_COOL : [255, 255, 255]),
+          ...drift
+        });
+      }
+
+      // --- Loose star clusters (drift together, farfield-style stars) ---
+      for (let c = 0; c < CLUSTERS.count; c++) {
+        const [cx, cy] = Math.random() < CLUSTERS.edgeBias ? edgePoint() : [
+          w * (0.08 + Math.random() * 0.84),
+          h * (0.08 + Math.random() * 0.84)
+        ];
+        const radius = CLUSTERS.radiusMin + Math.random() * (CLUSTERS.radiusMax - CLUSTERS.radiusMin);
+        const members = CLUSTERS.membersMin + Math.floor(Math.random() * (CLUSTERS.membersMax - CLUSTERS.membersMin + 1));
+
+        // Shared drift vector so the cluster stays coherent
+        const driftAngle = -Math.PI / 2 + (Math.random() - 0.5) * 0.7;
+        const driftSpeed = DRIFT.baseUp[1] * (0.7 + Math.random() * 0.4);
+        const driftVX = Math.cos(driftAngle) * driftSpeed;
+        const driftVY = Math.sin(driftAngle) * driftSpeed;
+
+        for (let m = 0; m < members; m++) {
+          // Gaussian-ish clump via averaged randoms
+          const gx = (Math.random() + Math.random() + Math.random()) / 3 - 0.5;
+          const gy = (Math.random() + Math.random() + Math.random()) / 3 - 0.5;
+          pushStar({
+            x: cx + gx * radius * 2,
+            y: cy + gy * radius * 2,
+            r: 0.12 + Math.random() * 0.28,
+            base: 0.05 + Math.random() * 0.20,
+            speed: 0.006 + Math.random() * 0.014,
+            layer: 0,
+            tint: Math.random() < 0.4 ? TINT_COOL : [255, 255, 255],
+            driftVX, driftVY,
+            isStrong: false
+          });
+        }
+      }
+
+      // --- Slow current-streams: faint drifting lanes, not a readable shape ---
+      for (let c = 0; c < CURRENTS.count; c++) {
+        const [sx, sy] = Math.random() < CURRENTS.edgeBias ? edgePoint() : [
+          w * (0.06 + Math.random() * 0.88),
+          h * (0.06 + Math.random() * 0.88)
+        ];
+        const heading = -Math.PI / 2 + (Math.random() - 0.5) * 1.4;
+        const length = Math.min(w, h) * (CURRENTS.lengthFrac[0] + Math.random() * (CURRENTS.lengthFrac[1] - CURRENTS.lengthFrac[0]));
+        const thickness = CURRENTS.thickness[0] + Math.random() * (CURRENTS.thickness[1] - CURRENTS.thickness[0]);
+        const members = CURRENTS.membersMin + Math.floor(Math.random() * (CURRENTS.membersMax - CURRENTS.membersMin + 1));
+        const li = Math.random() < 0.7 ? 0 : 1;
+        const driftSpeed = DRIFT.baseUp[li] * (CURRENTS.speedMul[0] + Math.random() * (CURRENTS.speedMul[1] - CURRENTS.speedMul[0]));
+        const driftVX = Math.cos(heading) * driftSpeed;
+        const driftVY = Math.sin(heading) * driftSpeed;
+        const L = LAYERS[li];
+
+        for (let m = 0; m < members; m++) {
+          const t = m / Math.max(members - 1, 1);
+          const along = (t - 0.5) * length;
+          // Gentle S-curve so the stream never reads as a straight line
+          const curl = Math.sin(t * Math.PI * (1.4 + Math.random() * 0.8)) * thickness * 0.55;
+          const px = -Math.sin(heading);
+          const py = Math.cos(heading);
+          const jitter = (Math.random() - 0.5) * thickness;
+          const base = L.base[0] + Math.random() * (L.base[1] - L.base[0]) * 0.85;
+          pushStar({
+            x: sx + Math.cos(heading) * along + px * (curl + jitter),
+            y: sy + Math.sin(heading) * along + py * (curl + jitter),
+            r: L.r[0] + Math.random() * (L.r[1] - L.r[0]) * 0.85,
+            base,
+            speed: L.speed[0] + Math.random() * (L.speed[1] - L.speed[0]),
+            layer: li,
+            tint: Math.random() < 0.45 ? TINT_COOL : pickTint(li),
+            driftVX, driftVY,
+            isStrong: false
+          });
+        }
+      }
+    }
+
+    // ===================== HERO GLINT STARS =====================
+
+    function makeHeroes() {
+      heroes.length = 0;
+      for (let i = 0; i < HEROES.count; i++) {
+        const tintRoll = Math.random();
+        const [hx, hy] = Math.random() < 0.8 ? edgePoint() : [w * (0.06 + Math.random() * 0.88), h * (0.06 + Math.random() * 0.88)];
+        const drift = makeStarDrift(2);
+        heroes.push({
+          x: hx, y: hy,
+          alpha: HEROES.alphaMin + Math.random() * (HEROES.alphaMax - HEROES.alphaMin),
+          glint: HEROES.glintLen[0] + Math.random() * (HEROES.glintLen[1] - HEROES.glintLen[0]),
+          halo: HEROES.haloR[0] + Math.random() * (HEROES.haloR[1] - HEROES.haloR[0]),
+          tw: Math.random() * Math.PI * 2,
+          tw2: Math.random() * Math.PI * 2,
+          twSpeed: HEROES.twSpeedMin + Math.random() * (HEROES.twSpeedMax - HEROES.twSpeedMin),
+          tw2Speed: 0.013 + Math.random() * 0.014,
+          tint: tintRoll < 0.3 ? TINT_COOL : (tintRoll < 0.5 ? TINT_WARM : [255, 255, 255]),
+          driftVX: drift.driftVX * 0.55,
+          driftVY: drift.driftVY * 0.55,
+          wobblePhase: Math.random() * Math.PI * 2,
+          wobbleRate: 0.6 + Math.random() * 0.8
+        });
+      }
+    }
+
+    function updateHeroes() {
+      const t = Date.now() * 0.001;
+      for (const s of heroes) {
+        s.tw += s.twSpeed;
+        s.tw2 += s.tw2Speed;
+        s.x += s.driftVX + Math.sin(t * DRIFT.wobbleFreq * 180 * s.wobbleRate + s.wobblePhase) * 0.22;
+        s.y += s.driftVY + Math.cos(t * DRIFT.wobbleFreq * 140 * s.wobbleRate + s.wobblePhase * 1.3) * 0.14;
+        wrapXY(s, 24);
+      }
+    }
+
+    function drawHeroes() {
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      ctx.lineCap = 'round';
+
+      for (const s of heroes) {
+        // Two-harmonic shimmer: deeper and more organic than a single sine
+        const twk = 0.58 + 0.42 * (0.68 * Math.sin(s.tw) + 0.32 * Math.sin(s.tw2));
+        const a = s.alpha * twk;
+        const [tr, tg, tb] = s.tint;
+        const halo = s.halo;
+
+        // Soft halo
+        const g = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, halo);
+        g.addColorStop(0.0, `rgba(${tr},${tg},${tb},${a * 0.55})`);
+        g.addColorStop(0.35, `rgba(${tr},${tg},${tb},${a * 0.16})`);
+        g.addColorStop(1.0, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, halo, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Faint cross glint (vertical stronger than horizontal)
+        const len = s.glint * (0.76 + 0.24 * twk);
+        const glintA = a * 0.30;
+        const grV = ctx.createLinearGradient(s.x, s.y - len, s.x, s.y + len);
+        grV.addColorStop(0.0, 'rgba(255,255,255,0)');
+        grV.addColorStop(0.5, `rgba(255,255,255,${glintA})`);
+        grV.addColorStop(1.0, 'rgba(255,255,255,0)');
+        ctx.strokeStyle = grV;
+        ctx.lineWidth = 0.7;
+        ctx.beginPath();
+        ctx.moveTo(s.x, s.y - len);
+        ctx.lineTo(s.x, s.y + len);
+        ctx.stroke();
+
+        const hl = len * 0.62;
+        const grH = ctx.createLinearGradient(s.x - hl, s.y, s.x + hl, s.y);
+        grH.addColorStop(0.0, 'rgba(255,255,255,0)');
+        grH.addColorStop(0.5, `rgba(255,255,255,${glintA * 0.7})`);
+        grH.addColorStop(1.0, 'rgba(255,255,255,0)');
+        ctx.strokeStyle = grH;
+        ctx.beginPath();
+        ctx.moveTo(s.x - hl, s.y);
+        ctx.lineTo(s.x + hl, s.y);
+        ctx.stroke();
+
+        // Bright core point
+        ctx.fillStyle = `rgba(255,255,255,${a})`;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, 0.9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // ===================== COSMIC-WEB FILAMENTS + DISTANT GALAXIES =====================
+
+    function makeFilaments() {
+      filaments.length = 0;
+      const maxDim = Math.max(w, h);
+
+      for (let f = 0; f < FILAMENTS.count; f++) {
+        // Spread starting regions across the screen (jittered 3x3-ish grid)
+        const gx = (f % 3 + Math.random()) / 3;
+        const gy = (Math.floor(f / 3) % 3 + Math.random()) / 3;
+        const blobs = [];
+        const nBlobs = FILAMENTS.blobsMin + Math.floor(Math.random() * (FILAMENTS.blobsMax - FILAMENTS.blobsMin + 1));
+        const step = maxDim * (FILAMENTS.stepFrac[0] + Math.random() * (FILAMENTS.stepFrac[1] - FILAMENTS.stepFrac[0]));
+
+        // Random-walk path in coordinates relative to the strand's core
+        let px = 0, py = 0;
+        let heading = Math.random() * Math.PI * 2;
+        let extent = 0;
+        for (let b = 0; b < nBlobs; b++) {
+          heading += (Math.random() - 0.5) * FILAMENTS.curl;
+          px += Math.cos(heading) * step;
+          py += Math.sin(heading) * step * 0.8; // slight horizontal bias
+          extent = Math.max(extent, Math.hypot(px, py));
+          blobs.push({
+            ox: px + (Math.random() - 0.5) * step * 0.6,
+            oy: py + (Math.random() - 0.5) * step * 0.6,
+            size: FILAMENTS.sizeMin + Math.random() * (FILAMENTS.sizeMax - FILAMENTS.sizeMin),
+            alpha: FILAMENTS.alpha * (0.55 + Math.random() * 0.9),
+            phase: b * 0.35 + Math.random() * 0.4, // ripple travels along the strand
+            breathe: FILAMENTS.breatheFreq[0] + Math.random() * (FILAMENTS.breatheFreq[1] - FILAMENTS.breatheFreq[0])
+          });
+        }
+
+        const sp = FILAMENTS.drift[0] + Math.random() * (FILAMENTS.drift[1] - FILAMENTS.drift[0]);
+        const dir = Math.random() * Math.PI * 2;
+        filaments.push({
+          x: w * gx,
+          y: h * gy,
+          ax: Math.cos(dir) * sp,
+          ay: Math.sin(dir) * sp * 0.6,
+          pad: extent + FILAMENTS.sizeMax * 1.4,
+          color: FILAMENTS.colors[f % FILAMENTS.colors.length],
+          blobs
+        });
+      }
+    }
+
+    function updateFilaments() {
+      for (const fl of filaments) {
+        fl.x += fl.ax;
+        fl.y += fl.ay;
+        if (fl.x < -fl.pad) fl.x = w + fl.pad;
+        if (fl.x > w + fl.pad) fl.x = -fl.pad;
+        if (fl.y < -fl.pad) fl.y = h + fl.pad;
+        if (fl.y > h + fl.pad) fl.y = -fl.pad;
+      }
+    }
+
+    function drawFilaments() {
+      const t = Date.now() * 0.001;
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+
+      for (const fl of filaments) {
+        for (const b of fl.blobs) {
+          const x = fl.x + b.ox;
+          const y = fl.y + b.oy;
+          const breath = 1 + FILAMENTS.breatheAmp * Math.sin(t * b.breathe + b.phase);
+          const a = b.alpha * (1 + FILAMENTS.shimmer * Math.sin(t * b.breathe * 0.8 + b.phase * 1.6));
+
+          const g = ctx.createRadialGradient(x, y, b.size * 0.06, x, y, b.size * breath);
+          g.addColorStop(0.0, fl.color.replace('1)', `${a * 0.7})`));
+          g.addColorStop(0.45, fl.color.replace('1)', `${a * 0.32})`));
+          g.addColorStop(1.0, 'rgba(0,0,0,0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(x, y, b.size * breath, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+
+    function makeGalaxies() {
+      galaxies.length = 0;
+      for (let i = 0; i < GALAXIES.count; i++) {
+        const dir = Math.random() * Math.PI * 2;
+        galaxies.push({
+          x: w * (0.03 + Math.random() * 0.94),
+          y: h * (0.03 + Math.random() * 0.94),
+          size: GALAXIES.sizeMin + Math.random() * (GALAXIES.sizeMax - GALAXIES.sizeMin),
+          squish: GALAXIES.squish[0] + Math.random() * (GALAXIES.squish[1] - GALAXIES.squish[0]),
+          angle: Math.random() * Math.PI,
+          alpha: GALAXIES.alpha[0] + Math.random() * (GALAXIES.alpha[1] - GALAXIES.alpha[0]),
+          tint: GALAXIES.tints[i % GALAXIES.tints.length],
+          vx: Math.cos(dir) * GALAXIES.drift,
+          vy: Math.sin(dir) * GALAXIES.drift * 0.6,
+          phase: Math.random() * Math.PI * 2,
+          breathe: GALAXIES.breatheFreq[0] + Math.random() * (GALAXIES.breatheFreq[1] - GALAXIES.breatheFreq[0])
+        });
+      }
+    }
+
+    function drawGalaxies() {
+      const t = Date.now() * 0.001;
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+
+      for (const gx of galaxies) {
+        gx.x += gx.vx;
+        gx.y += gx.vy;
+        const pad = gx.size * 2;
+        if (gx.x < -pad) gx.x = w + pad;
+        if (gx.x > w + pad) gx.x = -pad;
+        if (gx.y < -pad) gx.y = h + pad;
+        if (gx.y > h + pad) gx.y = -pad;
+
+        const a = gx.alpha * (0.85 + 0.15 * Math.sin(t * gx.breathe + gx.phase));
+        const [tr, tg, tb] = gx.tint;
+
+        ctx.save();
+        ctx.translate(gx.x, gx.y);
+        ctx.rotate(gx.angle);
+        ctx.scale(1, gx.squish);
+
+        const g = ctx.createRadialGradient(0, 0, 0, 0, 0, gx.size);
+        g.addColorStop(0.0, `rgba(255,255,255,${a * 0.9})`);
+        g.addColorStop(0.25, `rgba(${tr},${tg},${tb},${a * 0.5})`);
+        g.addColorStop(1.0, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(0, 0, gx.size, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    // ===================== GALACTIC CORE + SPIRAL ARMS =====================
+
+    function makeCore() {
+      armBlobs.length = 0;
+      const minDim = Math.min(w, h);
+      const r0 = minDim * CORE.armStartRadiusFrac;
+      const rMax = minDim * CORE.armMaxRadiusFrac;
+      const thetaMax = CORE.armTurns * Math.PI * 2;
+      // Solve growth so spiral reaches ~rMax at thetaMax
+      const k = Math.log(rMax / r0) / thetaMax;
+
+      for (let arm = 0; arm < CORE.arms; arm++) {
+        const armOffset = (arm / CORE.arms) * Math.PI * 2;
+        const color = CORE.armColors[arm % CORE.armColors.length];
+
+        for (let i = 0; i < CORE.blobsPerArm; i++) {
+          // Bias sampling toward the inner spiral for a denser core
+          const t = Math.pow(i / (CORE.blobsPerArm - 1), 0.8);
+          const theta = t * thetaMax;
+          const radius = Math.min(r0 * Math.exp(k * theta), rMax);
+
+          // Perpendicular scatter grows with radius (arms fan out)
+          const scatter = (Math.random() - 0.5) * (8 + radius * 0.22);
+          const angJitter = (Math.random() - 0.5) * 0.16;
+
+          const isInner = radius < minDim * CORE.innerRadiusFrac;
+
+          armBlobs.push({
+            baseAngle: theta + armOffset + angJitter,
+            radius: radius + scatter,
+            size: 22 + radius * 0.24 + Math.random() * 34,
+            alpha: CORE.armAlpha * (0.55 + Math.random() * 0.9) * (isInner ? 1.25 : 1.0),
+            color: isInner && Math.random() < 0.6 ? CORE.innerColor : color,
+            phase: Math.random() * Math.PI * 2,
+            breathe: 0.028 + Math.random() * 0.030,   // ~2–4 min period: alive, not pulsing
+            // Inner blobs rotate slightly faster: gentle differential rotation
+            rotMul: 1.35 - 0.7 * (radius / rMax)
+          });
+        }
+      }
+    }
+
+    function drawCore() {
+      const minDim = Math.min(w, h);
+      const cx = w * CORE.cx;
+      const cy = h * CORE.cy;
+      const t = Date.now() * 0.001;
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+
+      // --- Central glow, slowly shifting between warm gold and cool blue ---
+      const breath = 1 + CORE.glowBreatheAmp * Math.sin(t * CORE.glowBreatheFreq);
+      const gr = minDim * CORE.glowRadiusFrac * breath;
+      const ga = CORE.glowAlpha * (0.9 + 0.1 * Math.sin(t * CORE.glowBreatheFreq * 1.4));
+
+      const shift = 0.5 + 0.5 * Math.sin(t * CORE.glowShiftFreq);
+      const mix = (a, b) => Math.round(a + (b - a) * shift);
+
+      const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, gr);
+      g.addColorStop(0.00, `rgba(${mix(226, 204)}, ${mix(208, 198)}, ${mix(176, 198)}, ${ga})`);
+      g.addColorStop(0.22, `rgba(${mix(176, 160)}, ${mix(164, 162)}, ${mix(142, 168)}, ${ga * 0.50})`);
+      g.addColorStop(0.55, `rgba(118, 112, 118, ${ga * 0.20})`);
+      g.addColorStop(1.00, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(cx, cy, gr, 0, Math.PI * 2);
+      ctx.fill();
+
+      // --- Spiral arm dust blobs ---
+      for (const b of armBlobs) {
+        const angle = b.baseAngle + armRotation * b.rotMul;
+        const x = cx + Math.cos(angle) * b.radius;
+        const y = cy + Math.sin(angle) * b.radius * 0.86; // slight vertical squish = perspective
+
+        const br = 1 + 0.16 * Math.sin(t * b.breathe + b.phase);
+        const a = b.alpha * br;
+
+        const bg = ctx.createRadialGradient(x, y, b.size * 0.05, x, y, b.size * br);
+        bg.addColorStop(0.0, b.color.replace('1)', `${a * 0.8})`));
+        bg.addColorStop(0.4, b.color.replace('1)', `${a * 0.38})`));
+        bg.addColorStop(1.0, 'rgba(0,0,0,0)');
+
+        ctx.fillStyle = bg;
+        ctx.beginPath();
+        ctx.arc(x, y, b.size * br, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+
+    // ===================== BEAUTIFUL DEEP SPACE BACKGROUND =====================
+
+    function makeDeepSpace() {
+      deepSpace.length = 0;
+      nebulaCores.length = 0;
+
+      const bandAngle = DEEP_SPACE.bandTilt;
+      const bandLength = Math.max(w, h) * 1.45;
+      const centerX = w * 0.48;
+      const centerY = h * 0.52;
+
+      for (let i = 0; i < DEEP_SPACE.bandElements; i++) {
+        const t = (i / DEEP_SPACE.bandElements) - 0.5;
+        const along = t * bandLength * (0.82 + Math.random() * 0.12);
+        const perp = (Math.random() - 0.5) * 52;
+
+        const x = centerX + along * Math.cos(bandAngle) - perp * Math.sin(bandAngle);
+        const y = centerY + along * Math.sin(bandAngle) + perp * Math.cos(bandAngle);
+
+        const size = 38 + Math.random() * 95;
+        const alpha = DEEP_SPACE.bandMasterAlpha * (0.5 + Math.random() * 1.1);
+
+        const color = Math.random() < 0.35
+          ? 'rgba(168, 166, 158, 1)'
+          : (Math.random() < 0.5 ? 'rgba(150, 158, 168, 1)' : 'rgba(158, 154, 150, 1)');
+
+        deepSpace.push({
+          type: 'band',
+          x, y, size,
+          ax: DEEP_SPACE.drift[0] + Math.random() * (DEEP_SPACE.drift[1] - DEEP_SPACE.drift[0]),
+          ay: (DEEP_SPACE.drift[0] + Math.random() * (DEEP_SPACE.drift[1] - DEEP_SPACE.drift[0])) * 0.42,
+          alpha,
+          color,
+          phase: Math.random() * Math.PI * 2,
+          breathe: DEEP_SPACE.breatheFreq[0] + Math.random() * (DEEP_SPACE.breatheFreq[1] - DEEP_SPACE.breatheFreq[0]),
+          stretch: Math.random() < 0.28 ? (0.6 + Math.random() * 0.9) : 1.0
+        });
+      }
+
+      const nebulaColors = [
+        'rgba(78, 92, 118, 1)',
+        'rgba(88, 78, 102, 1)',
+        'rgba(72, 98, 102, 1)',
+        'rgba(102, 86, 72, 1)',
+        'rgba(78, 78, 98, 1)'
+      ];
+
+      for (let n = 0; n < DEEP_SPACE.nebulaComplexes; n++) {
+        // Keep the big free nebulae toward the outer regions so the center pattern reads clearly
+        const edgeBias = Math.random() < 0.5 ? (0.10 + Math.random() * 0.18) : (0.72 + Math.random() * 0.18);
+        const baseX = w * (Math.random() < 0.5 ? edgeBias : (0.25 + Math.random() * 0.5));
+        const baseY = h * (Math.random() < 0.55 ? edgeBias : (0.28 + Math.random() * 0.44));
+        const baseSize = 260 + Math.random() * 420;
+        const color = nebulaColors[n % nebulaColors.length];
+        const breatheFor = () =>
+          DEEP_SPACE.breatheFreq[0] + Math.random() * (DEEP_SPACE.breatheFreq[1] - DEEP_SPACE.breatheFreq[0]);
+
+        // Whole complex drifts as one coherent body, in a random direction
+        const sp = DEEP_SPACE.drift[0] + Math.random() * (DEEP_SPACE.drift[1] - DEEP_SPACE.drift[0]);
+        const dir = Math.random() * Math.PI * 2;
+        const core = {
+          x: baseX, y: baseY,
+          ax: Math.cos(dir) * sp,
+          ay: Math.sin(dir) * sp * 0.6,
+          pad: baseSize * 1.3
+        };
+        nebulaCores.push(core);
+
+        deepSpace.push({
+          type: 'nebula', core,
+          offAngle: 0, offDist: 0, orb: 0,
+          size: baseSize * 1.15,
+          alpha: DEEP_SPACE.nebulaMasterAlpha * (0.7 + Math.random() * 0.6),
+          color,
+          phase: Math.random() * Math.PI * 2,
+          breathe: breatheFor(),
+          isBase: true
+        });
+
+        const blobCount = 11 + Math.floor(Math.random() * 6);
+        for (let b = 0; b < blobCount; b++) {
+          const angle = Math.random() * Math.PI * 2;
+          const dist = (Math.random() * 0.42) * baseSize;
+
+          const size = baseSize * (0.12 + Math.random() * 0.38);
+          const alpha = DEEP_SPACE.nebulaMasterAlpha * (0.6 + Math.random() * 0.9);
+
+          deepSpace.push({
+            type: 'nebula', core,
+            offAngle: angle,
+            offDist: dist,
+            // Internal churn: each blob orbits the complex center, random direction
+            orb: (DEEP_SPACE.churnSpeed[0] + Math.random() * (DEEP_SPACE.churnSpeed[1] - DEEP_SPACE.churnSpeed[0]))
+                 * (Math.random() < 0.5 ? -1 : 1),
+            size, alpha, color,
+            phase: Math.random() * Math.PI * 2,
+            breathe: breatheFor(),
+            isBase: false
+          });
+        }
+      }
+    }
+
+    function updateDeepSpace() {
+      for (const e of deepSpace) {
+        if (e.type === 'nebula') {
+          e.offAngle += e.orb;
+          continue;
+        }
+        e.x += e.ax;
+        e.y += e.ay;
+        const pad = e.size * 0.9;
+        if (e.x < -pad) e.x = w + pad;
+        if (e.x > w + pad) e.x = -pad;
+        if (e.y < -pad) e.y = h + pad;
+        if (e.y > h + pad) e.y = -pad;
+      }
+
+      // Complexes move as one body and wrap with generous padding
+      for (const c of nebulaCores) {
+        c.x += c.ax;
+        c.y += c.ay;
+        if (c.x < -c.pad) c.x = w + c.pad;
+        if (c.x > w + c.pad) c.x = -c.pad;
+        if (c.y < -c.pad) c.y = h + c.pad;
+        if (c.y > h + c.pad) c.y = -c.pad;
+      }
+    }
+
+    function drawDeepSpace() {
+      ctx.save();
+      const t = Date.now() * 0.001;
+
+      for (const e of deepSpace) {
+        let ex = e.x, ey = e.y;
+        if (e.type === 'nebula') {
+          ex = e.core.x + Math.cos(e.offAngle) * e.offDist;
+          ey = e.core.y + Math.sin(e.offAngle) * e.offDist * 0.85;
+        }
+
+        const breath = 1 + DEEP_SPACE.breatheAmp * Math.sin(t * e.breathe + e.phase);
+        // Alpha shimmers on a slightly different rhythm than the size breathing
+        const a = e.alpha * (1 + DEEP_SPACE.alphaShimmer * Math.sin(t * e.breathe * 0.83 + e.phase + 2.1));
+
+        ctx.save();
+
+        if (e.type === 'band' && e.stretch && e.stretch !== 1) {
+          ctx.translate(ex, ey);
+          ctx.scale(e.stretch, 1);
+          ctx.translate(-ex, -ey);
+        }
+
+        const g = ctx.createRadialGradient(ex, ey, e.size * 0.06, ex, ey, e.size * breath);
+        g.addColorStop(0.0, e.color.replace('1)', `${a * (e.isBase ? 0.55 : 0.75)})`));
+        g.addColorStop(0.38, e.color.replace('1)', `${a * (e.isBase ? 0.28 : 0.38)})`));
+        g.addColorStop(1.0, 'rgba(0,0,0,0)');
+
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(ex, ey, e.size * breath, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    // ===================== FAST SHOOTING STARS =====================
+
+    function spawnMeteor() {
+      const roll = Math.random();
+      let type = 'normal';
+      if (roll < METEOR.rareChance) type = 'rare';
+      else if (roll < METEOR.rareChance + METEOR.fastChance) type = 'fast';
+
+      let life = METEOR.lifeMin + Math.random() * (METEOR.lifeMax - METEOR.lifeMin);
+      let speed = METEOR.speedMin + Math.random() * (METEOR.speedMax - METEOR.speedMin);
+      let len = METEOR.lengthMin + Math.random() * (METEOR.lengthMax - METEOR.lengthMin);
+
+      if (type === 'fast') {
+        speed *= METEOR.fastSpeedMul;
+        life *= METEOR.fastLifeMul;
+        len *= 1.18;
+      } else if (type === 'rare') {
+        speed *= METEOR.rareSpeedMul;
+        life *= METEOR.rareLifeMul;
+        len *= 1.3;
+      }
+
+      const angle = METEOR.baseAngle + (Math.random() - 0.5) * METEOR.angleJitter;
+
+      let sx, sy;
+      if (Math.random() < 0.55) {
+        sx = w * 0.22 + Math.random() * (w * 0.56);
+        sy = -11 - Math.random() * 42;
+      } else {
+        sx = w + 11 + Math.random() * 38;
+        sy = h * 0.015 + Math.random() * (h * 0.47);
+      }
+
+      const vx = Math.cos(angle) * speed;
+      const vy = Math.sin(angle) * speed;
+
+      let a;
+      if (type === 'rare') {
+        a = 0.47 + Math.random() * 0.21 + METEOR.rareExtraAlpha;
+      } else if (type === 'fast') {
+        a = 0.40 + Math.random() * 0.24;
+      } else {
+        const bright = Math.random() < METEOR.brightChance;
+        a = bright ? METEOR.alphaMax : (METEOR.alphaMin + Math.random() * (METEOR.alphaMax - METEOR.alphaMin) * 0.72);
+      }
+
+      meteors.push({
+        x: sx, y: sy, vx, vy, len,
+        life: 0, maxLife: life, alpha: a,
+        type, bright: type === 'normal' && Math.random() < 0.09
+      });
+    }
+
+    function updateMeteors() {
+      const now = performance.now();
+      if (now - lastSpawn > nextSpawnIn) {
+        spawnMeteor();
+        lastSpawn = now;
+        const avgMs = METEOR.avgInterval * 1000;
+        nextSpawnIn = -Math.log(Math.random()) * avgMs;
+        nextSpawnIn = Math.max(3200, Math.min(18000, nextSpawnIn));
+      }
+
+      for (let i = meteors.length - 1; i >= 0; i--) {
+        const m = meteors[i];
+        m.life += 1;
+        if (m.life > m.maxLife) {
+          meteors.splice(i, 1);
+          continue;
+        }
+        m.x += m.vx;
+        m.y += m.vy;
+      }
+    }
+
+    function drawMeteors() {
+      if (meteors.length === 0) return;
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+
+      for (const m of meteors) {
+        const t = m.life / m.maxLife;
+        const fade = Math.sin(t * Math.PI);
+        const a = m.alpha * fade;
+
+        const tx = m.x - m.vx * (m.len / Math.hypot(m.vx, m.vy));
+        const ty = m.y - m.vy * (m.len / Math.hypot(m.vx, m.vy));
+
+        if (m.type !== 'normal') {
+          const glowA = a * (m.type === 'rare' ? 0.21 : 0.15);
+          ctx.beginPath();
+          ctx.fillStyle = `rgba(${METEOR.tint[0]},${METEOR.tint[1]},${METEOR.tint[2]},${glowA})`;
+          ctx.arc(m.x, m.y, m.type === 'rare' ? 2.6 : 2.0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        const grad = ctx.createLinearGradient(m.x, m.y, tx, ty);
+        if (m.type === 'rare') {
+          grad.addColorStop(0.00, `rgba(255,250,232,${a * 1.05})`);
+          grad.addColorStop(0.15, `rgba(255,255,255,${a * 0.86})`);
+          grad.addColorStop(0.7, `rgba(255,255,255,${a * 0.15})`);
+          grad.addColorStop(1.00, 'rgba(255,255,255,0)');
+        } else {
+          grad.addColorStop(0.00, `rgba(${METEOR.tint[0]},${METEOR.tint[1]},${METEOR.tint[2]},${a})`);
+          grad.addColorStop(0.13, `rgba(255,255,255,${a * 0.82})`);
+          grad.addColorStop(0.78, `rgba(255,255,255,${a * 0.12})`);
+          grad.addColorStop(1.00, 'rgba(255,255,255,0)');
+        }
+
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = m.type === 'rare' ? 1.68 : (m.type === 'fast' ? 1.15 : (m.bright ? 1.58 : 1.15));
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(m.x, m.y);
+        ctx.lineTo(tx, ty);
+        ctx.stroke();
+
+        const headA = m.type === 'rare' ? a * 1.07 : a;
+        ctx.fillStyle = `rgba(255,255,255,${headA})`;
+        ctx.beginPath();
+        ctx.arc(m.x, m.y, m.type === 'rare' ? 1.18 : 0.86, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (m.type === 'rare' && t < 0.65) {
+          const tx2 = tx - m.vx * 0.55;
+          const ty2 = ty - m.vy * 0.55;
+          const g2 = ctx.createLinearGradient(m.x, m.y, tx2, ty2);
+          g2.addColorStop(0.0, `rgba(255,255,255,${a * 0.07})`);
+          g2.addColorStop(1.0, 'rgba(255,255,255,0)');
+          ctx.strokeStyle = g2;
+          ctx.lineWidth = 2.9;
+          ctx.beginPath();
+          ctx.moveTo(m.x, m.y);
+          ctx.lineTo(tx2, ty2);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
+    // ===================== STARS WITH VARIED RANDOM DRIFT =====================
+
+    function updateStars() {
+      const t = Date.now() * 0.001;
+      for (const s of stars) {
+        s.tw += s.speed;
+        const wobble = DRIFT.wobbleAmp[s.layer];
+        s.x += (s.driftVX || 0) + Math.sin(t * DRIFT.wobbleFreq * 220 * s.wobbleRate + s.wobblePhase) * wobble * 0.012;
+        s.y += (s.driftVY || 0) + Math.cos(t * DRIFT.wobbleFreq * 160 * s.wobbleRate + s.wobblePhase * 1.3) * wobble * 0.008;
+        wrapXY(s, 6);
+      }
+    }
+
+    function drawStars() {
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      for (const s of stars) {
+        const alpha = s.base * (0.55 + 0.45 * Math.sin(s.tw));
+        if (alpha < 0.01) continue;
+        const [tr, tg, tb] = s.tint;
+        ctx.beginPath();
+        ctx.fillStyle = `rgba(${tr},${tg},${tb},${alpha})`;
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // ===================== FLOATING GLYPHS =====================
+
+    const glyphs = [];
+
+    function makeGlyphs() {
+      glyphs.length = 0;
+      for (let i = 0; i < GLYPHS.count; i++) {
+        const strokes = [[0, -1, 0, 1]];
+        const branches = 1 + Math.floor(Math.random() * 3);
+        for (let b = 0; b < branches; b++) {
+          const y0 = -0.9 + Math.random() * 1.4;
+          const side = Math.random() < 0.5 ? -1 : 1;
+          const dy = (Math.random() < 0.5 ? -1 : 1) * (0.45 + Math.random() * 0.45);
+          strokes.push([0, y0, side * (0.55 + Math.random() * 0.4), Math.max(-1, Math.min(1, y0 + dy))]);
+        }
+        const [x, y] = Math.random() < 0.75 ? edgePoint() : [Math.random() * w, Math.random() * h];
+        const drift = makeStarDrift(Math.random() < 0.6 ? 1 : 2);
+        const sw = GLYPHS.tumble;
+        const speed = GLYPHS.speedMul[0] + Math.random() * (GLYPHS.speedMul[1] - GLYPHS.speedMul[0]);
+        glyphs.push({
+          strokes,
+          x, y,
+          size: GLYPHS.size[0] + Math.random() * (GLYPHS.size[1] - GLYPHS.size[0]),
+          driftVX: drift.driftVX * speed,
+          driftVY: drift.driftVY * speed,
+          yawSpd: sw.speed[0] + Math.random() * (sw.speed[1] - sw.speed[0]),
+          pitchSpd: sw.speed[0] + Math.random() * (sw.speed[1] - sw.speed[0]),
+          rollSpd: sw.speed[0] + Math.random() * (sw.speed[1] - sw.speed[0]),
+          ph1: Math.random() * Math.PI * 2,
+          ph2: Math.random() * Math.PI * 2,
+          ph3: Math.random() * Math.PI * 2,
+          tw: Math.random() * Math.PI * 2,
+          twSpeed: 0.006 + Math.random() * 0.010
+        });
+      }
+    }
+
+    function updateGlyphs() {
+      for (const g of glyphs) {
+        g.tw += g.twSpeed;
+        g.x += g.driftVX;
+        g.y += g.driftVY;
+        wrapXY(g, 18);
+      }
+    }
+
+    function drawGlyphs() {
+      const [tr, tg, tb] = GLYPHS.tint;
+      const sw = GLYPHS.tumble;
+      const t = Date.now() * 0.001;
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      ctx.lineWidth = GLYPHS.lineWidth;
+      ctx.lineCap = 'round';
+
+      for (const g of glyphs) {
+        const yaw = sw.yawAmp * Math.sin(t * g.yawSpd + g.ph1);
+        const pitch = sw.pitchAmp * Math.sin(t * g.pitchSpd + g.ph2);
+        const roll = sw.rollAmp * Math.sin(t * g.rollSpd + g.ph3);
+        const cr = Math.cos(roll), sr = Math.sin(roll);
+        const cyw = Math.cos(yaw), syw = Math.sin(yaw);
+        const cp = Math.cos(pitch), sp = Math.sin(pitch);
+        const facing = 1 - sw.faceDim * (1 - cyw * cp);
+        const a = GLYPHS.alpha * facing * (0.72 + 0.28 * Math.sin(g.tw));
+        if (a < 0.008) continue;
+        const s = g.size;
+        const proj = (px, py) => {
+          const rx = px * cr - py * sr;
+          const ry = px * sr + py * cr;
+          const x3 = rx * cyw;
+          let z3 = rx * syw;
+          const y3 = ry * cp - z3 * sp;
+          z3 = ry * sp + z3 * cp;
+          const persp = sw.persp / (sw.persp - z3);
+          return [g.x + x3 * persp * s, g.y + y3 * persp * s];
+        };
+        ctx.strokeStyle = `rgba(${tr},${tg},${tb},${a})`;
+        ctx.beginPath();
+        for (const [x1, y1, x2, y2] of g.strokes) {
+          const [ax, ay] = proj(x1, y1);
+          const [bx, by] = proj(x2, y2);
+          ctx.moveTo(ax, ay);
+          ctx.lineTo(bx, by);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawVignette() {
+      const g = ctx.createRadialGradient(
+        w / 2, h / 2, Math.min(w, h) * 0.42,
+        w / 2, h / 2, Math.hypot(w, h) * 0.56
+      );
+      const [vr, vg, vb] = VIGNETTE.rgb;
+      g.addColorStop(0, `rgba(${vr},${vg},${vb},0)`);
+      g.addColorStop(1, `rgba(${vr},${vg},${vb},${VIGNETTE.alpha})`);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    // ===================== EXTRAPLANAR WARP (WebGL post-pass) =====================
+
+    const fxCanvas = document.getElementById('fx');
+    let gl = null, fxTimeLoc = null, fxResLoc = null;
+
+    const FX_FRAG = `
+      precision highp float;
+      uniform sampler2D uTex;
+      uniform vec2 uRes;
+      uniform float uTime;
+
+      const float SIZE        = ${FX.size.toFixed(4)};
+      const float WAVES       = ${FX.waves.toFixed(4)};
+      const float CAUSTIC     = ${FX.caustic.toFixed(4)};
+      const float LAYERING    = ${FX.layering.toFixed(4)};
+      const float HIGHLIGHTS  = ${FX.highlights.toFixed(4)};
+      const float HAZE        = ${FX.haze.toFixed(4)};
+      const float BRUSH_PX    = ${FX.brushPx.toFixed(4)};
+      const float SMEAR       = ${FX.smear.toFixed(4)};
+      const float PIGMENT     = ${FX.pigment.toFixed(4)};
+      const float GRAIN       = ${FX.grain.toFixed(4)};
+      const float TONAL_STEPS = ${FX.tonalSteps.toFixed(4)};
+      const float PALETTE     = ${FX.palette.toFixed(4)};
+      const float WASH        = ${FX.wash.toFixed(4)};
+      const float MARKS       = ${FX.marks.toFixed(4)};
+      const float LIFT        = ${FX.lift.toFixed(4)};
+      const vec3  TINT        = vec3(${FX.tint.map(v => v.toFixed(4)).join(', ')});
+
+      mat2 rotate2D(float r) {
+        return mat2(cos(r), sin(r), -sin(r), cos(r));
+      }
+
+      // Ashima/Gustavson 2D simplex noise (via paper-design/shaders)
+      vec3 permute(vec3 x) { return mod(((x * 34.0) + 1.0) * x, 289.0); }
+      float snoise(vec2 v) {
+        const vec4 C = vec4(0.211324865405187, 0.366025403784439,
+          -0.577350269189626, 0.024390243902439);
+        vec2 i = floor(v + dot(v, C.yy));
+        vec2 x0 = v - i + dot(i, C.xx);
+        vec2 i1;
+        i1 = (x0.x > x0.y) ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+        vec4 x12 = x0.xyxy + C.xxzz;
+        x12.xy -= i1;
+        i = mod(i, 289.0);
+        vec3 p = permute(permute(i.y + vec3(0.0, i1.y, 1.0))
+          + i.x + vec3(0.0, i1.x, 1.0));
+        vec3 m = max(0.5 - vec3(dot(x0, x0), dot(x12.xy, x12.xy),
+            dot(x12.zw, x12.zw)), 0.0);
+        m = m * m;
+        m = m * m;
+        vec3 x = 2.0 * fract(p * C.www) - 1.0;
+        vec3 h = abs(x) - 0.5;
+        vec3 ox = floor(x + 0.5);
+        vec3 a0 = x - ox;
+        m *= 1.79284291400159 - 0.85373472095314 * (a0 * a0 + h * h);
+        vec3 g;
+        g.x = a0.x * x0.x + h.x * x0.y;
+        g.yz = a0.yz * x12.xz + h.yz * x12.yw;
+        return 130.0 * dot(m, g);
+      }
+
+      // zozuar recursive fractal caustic noise
+      float causticNoise(vec2 uv, float t, float scale) {
+        vec2 n = vec2(.1);
+        vec2 N = vec2(.1);
+        mat2 m = rotate2D(.5);
+        for (int j = 0; j < 6; j++) {
+          uv *= m;
+          n *= m;
+          vec2 q = uv * scale + float(j) + n + (.5 + .5 * float(j)) * (mod(float(j), 2.) - 1.) * t;
+          n += sin(q);
+          N += cos(q) / scale;
+          scale *= 1.1;
+        }
+        return (N.x + N.y + 1.);
+      }
+
+      float hash21(vec2 p) {
+        p = fract(p * vec2(123.34, 345.45));
+        p += dot(p, p + 34.345);
+        return fract(p.x * p.y);
+      }
+
+      // One ragged, dry-edged daub per occupied grid cell. Layering this at
+      // several scales creates marks with readable edges rather than soft noise.
+      float brushStamp(vec2 uv, float scale, float seed) {
+        vec2 grid = uv * scale;
+        vec2 id = floor(grid);
+        vec2 f = fract(grid) - 0.5;
+        vec2 salt = vec2(seed, seed * 1.371);
+
+        float angle = (hash21(id + salt) - 0.5) * 2.35;
+        vec2 q = rotate2D(angle) * f;
+        float halfLength = 0.25 + 0.22 * hash21(id + salt + 4.7);
+        float halfWidth = 0.065 + 0.105 * hash21(id + salt + 9.2);
+        float box = max(abs(q.x) / halfLength, abs(q.y) / halfWidth);
+        float body = 1.0 - smoothstep(0.76, 1.10, box);
+        float ragged = smoothstep(-0.62, 0.24,
+          snoise(q * vec2(7.0, 34.0) + id * 0.31 + salt));
+        float occupied = step(0.18, hash21(id + salt + 17.3));
+        return body * (0.52 + 0.48 * ragged) * occupied;
+      }
+
+      void main() {
+        vec2 imageUV = gl_FragCoord.xy / uRes;
+        float aspect = uRes.x / uRes.y;
+        vec2 paintUV = (imageUV - 0.5) * vec2(aspect, 1.0);
+        vec2 p = paintUV / (0.01 + 0.09 * SIZE);
+        float t = uTime;
+
+        float wn = snoise((0.3 + 0.1 * sin(t)) * 0.1 * p + vec2(0.0, 0.4 * t));
+        float c = causticNoise(p + WAVES * vec2(1., -1.) * wn, 2.0 * t, 1.5);
+        c += LAYERING * causticNoise(p + 2.0 * WAVES * vec2(1., -1.) * wn, 1.5 * t, 2.0);
+        c = c * c;
+
+        vec2 uv = imageUV;
+        float wd = 0.1 * WAVES * wn;
+        uv += vec2(wd, -wd);
+        uv += CAUSTIC * 0.02 * c;
+
+        // Large directional sampling turns glows and nebulae into overlapping
+        // slabs of pigment. Cross taps keep the result blocky rather than blurry.
+        float flow = 6.2831853 * snoise(paintUV * 1.22 + vec2(t * 0.006, -t * 0.004));
+        vec2 brushDir = vec2(cos(flow), sin(flow));
+        vec2 brushNrm = vec2(-brushDir.y, brushDir.x);
+        vec2 brushStep = brushDir * BRUSH_PX / uRes;
+        vec2 crossStep = brushNrm * BRUSH_PX * 0.38 / uRes;
+
+        vec3 base = texture2D(uTex, uv).rgb;
+        vec3 brushed = base * 0.24;
+        brushed += texture2D(uTex, uv + brushStep * 0.45).rgb * 0.17;
+        brushed += texture2D(uTex, uv - brushStep * 0.45).rgb * 0.17;
+        brushed += texture2D(uTex, uv + brushStep * 1.15).rgb * 0.10;
+        brushed += texture2D(uTex, uv - brushStep * 1.15).rgb * 0.10;
+        brushed += texture2D(uTex, uv + crossStep).rgb * 0.07;
+        brushed += texture2D(uTex, uv - crossStep).rgb * 0.07;
+        brushed += texture2D(uTex, uv + brushStep * 0.68 + crossStep * 0.62).rgb * 0.04;
+        brushed += texture2D(uTex, uv - brushStep * 0.68 - crossStep * 0.62).rgb * 0.04;
+
+        float basePeak = max(max(base.r, base.g), base.b);
+        float bristle = 0.5 + 0.5 * snoise(vec2(
+          dot(gl_FragCoord.xy, brushDir) * 0.16,
+          dot(gl_FragCoord.xy, brushNrm) * 0.042
+        ));
+        float smearAmount = SMEAR * (0.78 + 0.22 * bristle);
+        smearAmount *= 1.0 - 0.42 * smoothstep(0.18, 0.82, basePeak);
+        vec3 col = mix(base, brushed, smearAmount);
+
+        // Lift the source's nearly invisible nebulae enough to accept pigment.
+        // Pure black remains black because both terms converge to zero there.
+        float rawLum = max(dot(col, vec3(0.299, 0.587, 0.114)), 0.0);
+        float liftedLum = mix(rawLum, pow(rawLum, 0.58) * 0.32, LIFT);
+        col *= liftedLum / (rawLum + 0.0005);
+
+        // Broad, opaque underpainting: cool dark masses oppose rust, ochre and
+        // cream. It follows both the source light and very slow atmospheric fields.
+        float sourcePresence = pow(clamp(rawLum * 9.0, 0.0, 1.0), 0.42);
+        vec2 oval = paintUV * vec2(0.78, 1.18);
+        float centerMass = exp(-dot(oval, oval) * 1.45);
+        float warmField = smoothstep(0.34, 0.76,
+          0.5 + 0.5 * snoise(paintUV * 1.05 + vec2(2.4, -0.8) + t * 0.002));
+        float coolField = smoothstep(0.28, 0.74,
+          0.5 + 0.5 * snoise(paintUV * 1.38 + vec2(-3.2, 1.7) - t * 0.0015));
+        float creamField = smoothstep(0.34, 0.82,
+          sourcePresence * 0.72 + centerMass * 0.44 + max(wn, 0.0) * 0.10);
+
+        const vec3 NAVY  = vec3(0.025, 0.045, 0.115);
+        const vec3 TEAL  = vec3(0.025, 0.245, 0.235);
+        const vec3 RUST  = vec3(0.780, 0.175, 0.035);
+        const vec3 OCHRE = vec3(0.760, 0.485, 0.135);
+        const vec3 CREAM = vec3(0.960, 0.800, 0.485);
+
+        // Select distinct pigment families instead of continuously mixing every hue;
+        // this keeps the underpainting chromatic rather than collapsing into mud.
+        vec3 coolPaint = mix(NAVY, TEAL, step(0.50, coolField));
+        vec3 warmPaint = mix(RUST, OCHRE, step(0.42, centerMass + sourcePresence * 0.22));
+        float dominance = warmField + centerMass * 0.16 - coolField;
+        float warmDominance = smoothstep(-0.10, 0.10, dominance);
+        vec3 washColor = mix(coolPaint, warmPaint, warmDominance);
+        washColor = mix(washColor, CREAM, smoothstep(0.28, 0.68, creamField) * 0.94);
+
+        float broadMarks = 0.58 * brushStamp(paintUV + vec2(0.08, -0.03), 3.2, 1.7);
+        broadMarks += 0.48 * brushStamp(paintUV * rotate2D(-0.32) + vec2(-0.11, 0.06), 4.6, 5.3);
+        float midMarks = 0.52 * brushStamp(paintUV + vec2(-0.04, 0.09), 8.5, 9.1);
+        midMarks += 0.40 * brushStamp(paintUV * rotate2D(0.47), 12.0, 13.7);
+        float markMask = clamp(broadMarks + midMarks, 0.0, 1.0);
+
+        float washEnergy = WASH * (0.014 + 0.115 * sourcePresence + 0.045 * centerMass);
+        col += washColor * washEnergy * (0.58 + 0.42 * markMask);
+
+        float accentChoice = step(0.52, hash21(floor(paintUV * 7.0) + 31.7));
+        vec3 markColor = mix(coolPaint, warmPaint, warmDominance);
+        markColor = mix(markColor, CREAM, accentChoice * creamField * 0.72);
+        float markEnergy = MARKS * (0.010 + 0.175 * sourcePresence + 0.032 * centerMass);
+        col += markColor * markEnergy * markMask;
+
+        // Existing caustics become streaks of light caught in the wet paint.
+        float cc = max(-0.18, c);
+        float lum = dot(col, vec3(0.30, 0.45, 0.25));
+        float web = HIGHLIGHTS * 0.05 * cc * (0.5 + 0.5 * wn);
+        col += TINT * (web * (0.18 + 2.15 * lum));
+        col += TINT * (HAZE * (0.40 + 0.35 * wn) * (0.16 + 0.50 * max(cc, 0.0)));
+
+        // Group the image into a small set of readable painted values. Quantizing
+        // in square-root space retains more separation in this unusually dark scene.
+        float paintedLum = max(dot(col, vec3(0.299, 0.587, 0.114)), 0.0001);
+        float valueSpace = sqrt(paintedLum);
+        float steppedLum = pow(floor(valueSpace * TONAL_STEPS + 0.5) / TONAL_STEPS, 2.0);
+        float tonalMask = smoothstep(0.012, 0.14, paintedLum) *
+          (1.0 - smoothstep(0.78, 1.0, paintedLum));
+        col *= mix(1.0, steppedLum / paintedLum, PIGMENT * 0.68 * tonalMask);
+
+        // Dry-brush breakup: coarse directional streaks plus a finer canvas tooth.
+        float detail = length(base - brushed);
+        float pooling = smoothstep(0.008, 0.16, detail) *
+          (0.5 + 0.5 * snoise(p * 0.52 + vec2(3.1, -1.7)));
+        col *= 1.0 - PIGMENT * 0.22 * pooling;
+
+        float grain = 0.65 * snoise(gl_FragCoord.xy * 0.21) +
+          0.35 * snoise(gl_FragCoord.xy * 0.052 + vec2(17.0, 9.0));
+        float dragged = snoise(vec2(
+          dot(gl_FragCoord.xy, brushDir) * 0.032,
+          dot(gl_FragCoord.xy, brushNrm) * 0.25
+        ) + vec2(5.7, 12.1));
+        float paintMask = 0.28 + 0.72 * smoothstep(0.006, 0.28, paintedLum);
+        col *= 1.0 + GRAIN * (0.58 * grain + 0.78 * dragged) * paintMask;
+
+        // Strong warm/cool separation, with darks kept ink-like and lights chalky.
+        float shadow = 1.0 - smoothstep(0.025, 0.26, paintedLum);
+        float light = smoothstep(0.10, 0.72, paintedLum);
+        col *= mix(vec3(1.0), vec3(0.78, 0.93, 1.22), PALETTE * shadow);
+        col *= mix(vec3(1.0), vec3(1.20, 1.03, 0.76), PALETTE * light);
+        col *= 1.16;
+
+        // Preserve the original point lights as crisp anchors above the paint.
+        col = max(col, base * mix(0.78, 0.98, smoothstep(0.12, 0.78, basePeak)));
+
+        gl_FragColor = vec4(max(col, 0.0), 1.0);
+      }
+    `;
+
+    function initFX() {
+      if (!FX.enabled) { fxCanvas.style.display = 'none'; return; }
+      try {
+        gl = fxCanvas.getContext('webgl', { antialias: false, depth: false, stencil: false, alpha: false });
+      } catch (e) { gl = null; }
+      if (!gl) { fxCanvas.style.display = 'none'; return; }
+
+      const compile = (type, src) => {
+        const sh = gl.createShader(type);
+        gl.shaderSource(sh, src);
+        gl.compileShader(sh);
+        if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+          console.warn('[fx] shader compile failed:', gl.getShaderInfoLog(sh));
+          return null;
+        }
+        return sh;
+      };
+
+      const vs = compile(gl.VERTEX_SHADER, 'attribute vec2 p; void main() { gl_Position = vec4(p, 0., 1.); }');
+      const fs = compile(gl.FRAGMENT_SHADER, FX_FRAG);
+      if (!vs || !fs) { gl = null; fxCanvas.style.display = 'none'; return; }
+
+      const prog = gl.createProgram();
+      gl.attachShader(prog, vs);
+      gl.attachShader(prog, fs);
+      gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+        console.warn('[fx] program link failed:', gl.getProgramInfoLog(prog));
+        gl = null; fxCanvas.style.display = 'none'; return;
+      }
+      gl.useProgram(prog);
+
+      // Fullscreen triangle
+      const buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+      const loc = gl.getAttribLocation(prog, 'p');
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+      // Scene canvas becomes the offscreen source texture
+      const tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+
+      fxTimeLoc = gl.getUniformLocation(prog, 'uTime');
+      fxResLoc = gl.getUniformLocation(prog, 'uRes');
+
+      canvas.style.visibility = 'hidden';
+      resizeFX();
+    }
+
+    function resizeFX() {
+      if (!gl) return;
+      fxCanvas.width = Math.floor(w * dpr);
+      fxCanvas.height = Math.floor(h * dpr);
+      gl.viewport(0, 0, fxCanvas.width, fxCanvas.height);
+    }
+
+    function fxRender() {
+      if (!gl) return;
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, canvas);
+      gl.uniform1f(fxTimeLoc, performance.now() * 0.001 * FX.timeScale);
+      gl.uniform2f(fxResLoc, fxCanvas.width, fxCanvas.height);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+
+    // ===================== FRAME =====================
+
+    function frame() {
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, w, h);
+
+      armRotation += CORE.rotSpeed;
+
+      updateDeepSpace();
+      drawDeepSpace();
+
+      updateFilaments();
+      drawFilaments();
+      drawGalaxies();
+
+      drawCore();
+
+      updateStars();
+      drawStars();
+
+      updateHeroes();
+      drawHeroes();
+
+      updateGlyphs();
+      drawGlyphs();
+
+      updateMeteors();
+      drawMeteors();
+
+      drawVignette();
+
+      fxRender();
+
+      requestAnimationFrame(frame);
+    }
+
+    function setupUI() {
+      const info = document.getElementById('info');
+      let hidden = false;
+      function toggle() { hidden = !hidden; info.classList.toggle('hidden', hidden); }
+      window.addEventListener('keydown', (e) => {
+        if (e.key.toLowerCase() === 'h') toggle();
+        if (e.key === '?') { info.classList.remove('hidden'); hidden = false; }
+      });
+      info.addEventListener('click', () => { if (!hidden) toggle(); });
+      console.log('%c[24-painterly-drift] Gentle Drift through a flowing pigment-and-canvas post-process.', 'color:#6f6258');
+    }
+
+    // ===================== BOOT =====================
+
+    resize();
+    initFX();
+    makeStars();
+    makeDeepSpace();
+    makeFilaments();
+    makeGalaxies();
+    makeCore();
+    makeHeroes();
+    makeGlyphs();
+    requestAnimationFrame(frame);
+    setupUI();
+
+    setTimeout(() => {
+      lastSpawn = performance.now();
+      nextSpawnIn = 2200 + Math.random() * 2600;
+    }, 800);
+
+    window.addEventListener('resize', () => {
+      resize();
+      resizeFX();
+      makeStars();
+      makeDeepSpace();
+      makeFilaments();
+      makeGalaxies();
+      makeCore();
+      makeHeroes();
+      makeGlyphs();
+    });
+
+    setTimeout(() => wrap.classList.add('visible'), 650);
+  </script>
+</body>
+</html>

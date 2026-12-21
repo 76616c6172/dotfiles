@@ -1,0 +1,4 @@
+#!/bin/bash
+set -euo pipefail
+script="$(readlink -f -- "${BASH_SOURCE[0]}")"
+exec node "$(dirname "$script")/../packages/pi-cloud/cli.mjs" "$@"

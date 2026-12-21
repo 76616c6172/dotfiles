@@ -1,0 +1,7 @@
+#!/bin/bash
+# Keep Omarchy's watcher current without modifying package-owned files.
+# Normal urgency preserves click-to-diagnose but expires after eight seconds.
+# Remove this adapter when Omarchy exposes a crash notification urgency setting.
+set -euo pipefail
+watcher=$(sed 's/--urgency critical/--urgency normal/' /usr/bin/omarchy-crash-watch)
+exec /bin/bash -c "$watcher" -- "$@"

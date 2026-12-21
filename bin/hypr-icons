@@ -1,0 +1,12 @@
+#!/bin/bash
+set -euo pipefail
+
+BINARY="$HOME/.local/share/dotvulpix/bin/hypr-icons"
+
+if [ ! -x "$BINARY" ]; then
+  echo "hypr-icons is not installed yet: $BINARY" >&2
+  echo "Run ./setup from your dotvulpix checkout." >&2
+  exit 1
+fi
+
+exec "$BINARY" "$@"

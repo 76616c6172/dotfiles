@@ -1,0 +1,605 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Culture • 15 Varied Drift</title>
+  <style>
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: #000000;
+      overflow: hidden;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    .bg-wrap {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 2.2s ease;
+    }
+    .bg-wrap.visible { opacity: 1; }
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    #info {
+      position: fixed;
+      top: 20px;
+      left: 20px;
+      background: rgba(0,0,0,0.55);
+      color: #aaa;
+      font-size: 12px;
+      padding: 9px 13px;
+      border-radius: 6px;
+      pointer-events: auto;
+      max-width: 420px;
+      line-height: 1.4;
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255,255,255,0.08);
+      z-index: 10;
+      transition: opacity 0.4s ease;
+    }
+    #info.hidden { opacity: 0; pointer-events: none; }
+    #info h1 {
+      margin: 0 0 4px;
+      font-size: 13px;
+      font-weight: 500;
+      color: #ccc;
+      letter-spacing: 0.3px;
+    }
+    #info .desc {
+      margin-bottom: 7px;
+      opacity: 0.85;
+    }
+    #info .hint {
+      font-size: 10.5px;
+      opacity: 0.6;
+    }
+    #info kbd {
+      font-family: ui-monospace, monospace;
+      background: rgba(255,255,255,0.1);
+      padding: 1px 4px;
+      border-radius: 3px;
+    }
+  </style>
+</head>
+<body>
+  <div class="bg-wrap" id="bgWrap">
+    <canvas id="bg"></canvas>
+  </div>
+
+  <div id="info">
+    <h1>15 • Varied Drift</h1>
+    <div class="desc">
+      Same magnificent Culture Orbital view as 14, but with much more varied and natural star movement.<br>
+      Not all stars drift in the same direction anymore — some have strong random drift angles while staying calm and elegant overall.
+    </div>
+    <div class="hint">Press <kbd>h</kbd> to hide. Tune the DRIFT section at the top for more or less chaos.</div>
+  </div>
+
+  <script>
+    // =====================================================
+    // 15 Varied Drift
+    // Based on 14-culture-orbital.html
+    // Major change: Star drift is no longer mostly uniform.
+    // Each star now gets its own random drift direction + speed.
+    // Some stars have quite strong, chaotic drift angles.
+    // Overall motion remains mellow and non-distracting.
+    // =====================================================
+
+    // -------------------- TUNING --------------------
+
+    const METEOR = {
+      avgInterval: 6.2,
+      lifeMin: 34,
+      lifeMax: 78,
+      speedMin: 5.2,
+      speedMax: 9.2,
+      lengthMin: 52,
+      lengthMax: 155,
+      alphaMin: 0.39,
+      alphaMax: 0.72,
+      brightChance: 0.12,
+
+      fastChance: 0.26,
+      fastSpeedMul: 4.4,
+      fastLifeMul: 0.40,
+
+      rareChance: 0.07,
+      rareSpeedMul: 3.2,
+      rareLifeMul: 1.32,
+      rareExtraAlpha: 0.13,
+
+      baseAngle: -0.82,
+      angleJitter: 0.31,
+      tint: [235, 244, 255]
+    };
+
+    // === NEW: Much more varied and random star drift ===
+    const DRIFT = {
+      // Base upward component per layer (negative = up). This gives the general "drift" direction.
+      baseUp: [0.012, 0.021, 0.029],
+
+      // Maximum random angle deviation from straight up (in radians).
+      // Layer 0 (far) = small deviation. Layer 2 (near) = can go in quite different directions.
+      maxAngleDev: [0.35, 0.9, 1.65],
+
+      // Percentage of stars that get "strong random drift" (noticeably different direction + speed)
+      strongDriftChance: 0.25,
+      // These stars get wider angle range and higher speed
+      strongAngleMul: 1.7,
+      strongSpeedMul: 1.9,
+
+      // Very slow organic wobble added on top of the base drift (small)
+      wobbleAmp: [0.0007, 0.0013, 0.0021],
+      wobbleFreq: 0.00017,
+    };
+
+    const DEEP_SPACE = {
+      bandElements: 68,
+      bandMasterAlpha: 0.012,
+      bandTilt: -0.36,
+
+      nebulaComplexes: 5,
+      nebulaMasterAlpha: 0.0095,
+
+      drift: [0.0009, 0.0018]
+    };
+
+    const LAYERS = [
+      { n: 380, r: [0.18, 0.48], base: [0.06, 0.31], speed: [0.007, 0.018], driftMul: 0.55 },
+      { n: 240, r: [0.26, 0.72], base: [0.09, 0.46], speed: [0.011, 0.027], driftMul: 1.0 },
+      { n: 110, r: [0.38, 0.95], base: [0.17, 0.59], speed: [0.016, 0.034], driftMul: 1.65 }
+    ];
+    // ------------------------------------------------
+
+    const wrap = document.getElementById('bgWrap');
+    const canvas = document.getElementById('bg');
+    const ctx = canvas.getContext('2d');
+
+    let w = 0, h = 0;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    const stars = [];
+    const deepSpace = [];
+    const meteors = [];
+
+    let lastSpawn = 0;
+    let nextSpawnIn = 0;
+
+    function resize() {
+      w = window.innerWidth;
+      h = window.innerHeight;
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function makeStars() {
+      stars.length = 0;
+
+      for (let li = 0; li < LAYERS.length; li++) {
+        const L = LAYERS[li];
+        const baseUp = DRIFT.baseUp[li];
+        const maxDev = DRIFT.maxAngleDev[li];
+
+        for (let i = 0; i < L.n; i++) {
+          const isStrong = Math.random() < DRIFT.strongDriftChance;
+
+          // Calculate random drift direction
+          let angleDev = (Math.random() - 0.5) * 2 * maxDev;
+          if (isStrong) {
+            angleDev *= DRIFT.strongAngleMul;
+          }
+
+          // -Math.PI/2 = straight up
+          const driftAngle = -Math.PI / 2 + angleDev;
+
+          // Speed with some randomness
+          let driftSpeed = baseUp * (0.82 + Math.random() * 0.36);
+          if (isStrong) {
+            driftSpeed *= DRIFT.strongSpeedMul;
+          }
+
+          const driftVX = Math.cos(driftAngle) * driftSpeed;
+          const driftVY = Math.sin(driftAngle) * driftSpeed;
+
+          const baseVy = 0.016 * L.driftMul; // kept for compatibility with old logic if needed
+
+          stars.push({
+            x: Math.random() * w,
+            y: Math.random() * h,
+            r: L.r[0] + Math.random() * (L.r[1] - L.r[0]),
+            base: L.base[0] + Math.random() * (L.base[1] - L.base[0]),
+            tw: Math.random() * Math.PI * 2,
+            speed: L.speed[0] + Math.random() * (L.speed[1] - L.speed[0]),
+            layer: li,
+
+            // New varied drift system
+            driftVX,
+            driftVY,
+            isStrongDrift: isStrong,
+
+            // Slow wobble on top of the drift
+            wobblePhase: Math.random() * Math.PI * 2,
+            wobbleRate: 0.6 + Math.random() * 0.8,
+
+            // legacy fields (kept so other code doesn't break)
+            baseVy,
+          });
+        }
+      }
+    }
+
+    // ===================== BEAUTIFUL DEEP SPACE BACKGROUND =====================
+
+    function makeDeepSpace() {
+      deepSpace.length = 0;
+
+      const bandAngle = DEEP_SPACE.bandTilt;
+      const bandLength = Math.max(w, h) * 1.45;
+      const centerX = w * 0.48;
+      const centerY = h * 0.52;
+
+      for (let i = 0; i < DEEP_SPACE.bandElements; i++) {
+        const t = (i / DEEP_SPACE.bandElements) - 0.5;
+        const along = t * bandLength * (0.82 + Math.random() * 0.12);
+        const perp = (Math.random() - 0.5) * 52;
+
+        const x = centerX + along * Math.cos(bandAngle) - perp * Math.sin(bandAngle);
+        const y = centerY + along * Math.sin(bandAngle) + perp * Math.cos(bandAngle);
+
+        const size = 38 + Math.random() * 95;
+        const alpha = DEEP_SPACE.bandMasterAlpha * (0.5 + Math.random() * 1.1);
+
+        const color = Math.random() < 0.35
+          ? 'rgba(175, 168, 158, 1)'
+          : (Math.random() < 0.5 ? 'rgba(155, 170, 188, 1)' : 'rgba(165, 162, 172, 1)');
+
+        deepSpace.push({
+          type: 'band',
+          x, y, size,
+          ax: DEEP_SPACE.drift[0] + Math.random() * (DEEP_SPACE.drift[1] - DEEP_SPACE.drift[0]),
+          ay: (DEEP_SPACE.drift[0] + Math.random() * (DEEP_SPACE.drift[1] - DEEP_SPACE.drift[0])) * 0.42,
+          alpha,
+          color,
+          phase: Math.random() * Math.PI * 2,
+          breathe: 0.00055 + Math.random() * 0.0004,
+          stretch: Math.random() < 0.28 ? (0.6 + Math.random() * 0.9) : 1.0
+        });
+      }
+
+      const nebulaColors = [
+        'rgba(72, 108, 155, 1)',
+        'rgba(95, 78, 138, 1)',
+        'rgba(58, 118, 122, 1)',
+        'rgba(128, 88, 72, 1)',
+        'rgba(78, 78, 125, 1)'
+      ];
+
+      for (let n = 0; n < DEEP_SPACE.nebulaComplexes; n++) {
+        const baseX = w * (0.25 + Math.random() * 0.5);
+        const baseY = h * (0.28 + Math.random() * 0.44);
+        const baseSize = 260 + Math.random() * 420;
+        const color = nebulaColors[n % nebulaColors.length];
+
+        deepSpace.push({
+          type: 'nebula',
+          x: baseX, y: baseY, size: baseSize * 1.15,
+          ax: DEEP_SPACE.drift[0] * (0.6 + Math.random() * 0.4),
+          ay: DEEP_SPACE.drift[1] * (0.5 + Math.random() * 0.5),
+          alpha: DEEP_SPACE.nebulaMasterAlpha * (0.7 + Math.random() * 0.6),
+          color,
+          phase: Math.random() * Math.PI * 2,
+          breathe: 0.0004 + Math.random() * 0.00035,
+          blobCount: 3,
+          isBase: true
+        });
+
+        const blobCount = 11 + Math.floor(Math.random() * 6);
+        for (let b = 0; b < blobCount; b++) {
+          const angle = Math.random() * Math.PI * 2;
+          const dist = (Math.random() * 0.42) * baseSize;
+          const x = baseX + Math.cos(angle) * dist;
+          const y = baseY + Math.sin(angle) * dist;
+
+          const size = baseSize * (0.12 + Math.random() * 0.38);
+          const alpha = DEEP_SPACE.nebulaMasterAlpha * (0.6 + Math.random() * 0.9);
+
+          deepSpace.push({
+            type: 'nebula',
+            x, y, size,
+            ax: DEEP_SPACE.drift[0] * (0.7 + Math.random() * 0.35),
+            ay: DEEP_SPACE.drift[1] * (0.6 + Math.random() * 0.4),
+            alpha,
+            color,
+            phase: Math.random() * Math.PI * 2,
+            breathe: 0.00045 + Math.random() * 0.0004,
+            blobCount: 1,
+            isBase: false
+          });
+        }
+      }
+    }
+
+    function updateDeepSpace() {
+      for (const e of deepSpace) {
+        e.x += e.ax;
+        e.y += e.ay;
+        const pad = e.size * 0.9;
+        if (e.x < -pad) e.x = w + pad;
+        if (e.x > w + pad) e.x = -pad;
+        if (e.y < -pad) e.y = h + pad;
+        if (e.y > h + pad) e.y = -pad;
+      }
+    }
+
+    function drawDeepSpace() {
+      ctx.save();
+      const t = Date.now() * 0.001;
+
+      for (const e of deepSpace) {
+        const breath = 1 + 0.18 * Math.sin(t * e.breathe + e.phase);
+        const a = e.alpha * breath;
+
+        ctx.save();
+
+        if (e.type === 'band' && e.stretch && e.stretch !== 1) {
+          ctx.translate(e.x, e.y);
+          ctx.scale(e.stretch, 1);
+          ctx.translate(-e.x, -e.y);
+        }
+
+        const g = ctx.createRadialGradient(e.x, e.y, e.size * 0.06, e.x, e.y, e.size * breath);
+        g.addColorStop(0.0, e.color.replace('1)', `${a * (e.isBase ? 0.55 : 0.75)})`));
+        g.addColorStop(0.38, e.color.replace('1)', `${a * (e.isBase ? 0.28 : 0.38)})`));
+        g.addColorStop(1.0, 'rgba(0,0,0,0)');
+
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, e.size * breath, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    // ===================== FAST SHOOTING STARS =====================
+
+    function spawnMeteor() {
+      const roll = Math.random();
+      let type = 'normal';
+      if (roll < METEOR.rareChance) type = 'rare';
+      else if (roll < METEOR.rareChance + METEOR.fastChance) type = 'fast';
+
+      let life = METEOR.lifeMin + Math.random() * (METEOR.lifeMax - METEOR.lifeMin);
+      let speed = METEOR.speedMin + Math.random() * (METEOR.speedMax - METEOR.speedMin);
+      let len = METEOR.lengthMin + Math.random() * (METEOR.lengthMax - METEOR.lengthMin);
+
+      if (type === 'fast') {
+        speed *= METEOR.fastSpeedMul;
+        life *= METEOR.fastLifeMul;
+        len *= 1.18;
+      } else if (type === 'rare') {
+        speed *= METEOR.rareSpeedMul;
+        life *= METEOR.rareLifeMul;
+        len *= 1.3;
+      }
+
+      const angle = METEOR.baseAngle + (Math.random() - 0.5) * METEOR.angleJitter;
+
+      let sx, sy;
+      if (Math.random() < 0.55) {
+        sx = w * 0.22 + Math.random() * (w * 0.56);
+        sy = -11 - Math.random() * 42;
+      } else {
+        sx = w + 11 + Math.random() * 38;
+        sy = h * 0.015 + Math.random() * (h * 0.47);
+      }
+
+      const vx = Math.cos(angle) * speed;
+      const vy = Math.sin(angle) * speed;
+
+      let a;
+      if (type === 'rare') {
+        a = 0.47 + Math.random() * 0.21 + METEOR.rareExtraAlpha;
+      } else if (type === 'fast') {
+        a = 0.40 + Math.random() * 0.24;
+      } else {
+        const bright = Math.random() < METEOR.brightChance;
+        a = bright ? METEOR.alphaMax : (METEOR.alphaMin + Math.random() * (METEOR.alphaMax - METEOR.alphaMin) * 0.72);
+      }
+
+      meteors.push({
+        x: sx, y: sy, vx, vy, len,
+        life: 0, maxLife: life, alpha: a,
+        type, bright: type === 'normal' && Math.random() < 0.09
+      });
+    }
+
+    function updateMeteors() {
+      const now = performance.now();
+      if (now - lastSpawn > nextSpawnIn) {
+        spawnMeteor();
+        lastSpawn = now;
+        const avgMs = METEOR.avgInterval * 1000;
+        nextSpawnIn = -Math.log(Math.random()) * avgMs;
+        nextSpawnIn = Math.max(1600, Math.min(11800, nextSpawnIn));
+      }
+
+      for (let i = meteors.length - 1; i >= 0; i--) {
+        const m = meteors[i];
+        m.life += 1;
+        if (m.life > m.maxLife) {
+          meteors.splice(i, 1);
+          continue;
+        }
+        m.x += m.vx;
+        m.y += m.vy;
+      }
+    }
+
+    function drawMeteors() {
+      if (meteors.length === 0) return;
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+
+      for (const m of meteors) {
+        const t = m.life / m.maxLife;
+        const fade = Math.sin(t * Math.PI);
+        const a = m.alpha * fade;
+
+        const tx = m.x - m.vx * (m.len / Math.hypot(m.vx, m.vy));
+        const ty = m.y - m.vy * (m.len / Math.hypot(m.vx, m.vy));
+
+        if (m.type !== 'normal') {
+          const glowA = a * (m.type === 'rare' ? 0.21 : 0.15);
+          ctx.beginPath();
+          ctx.fillStyle = `rgba(${METEOR.tint[0]},${METEOR.tint[1]},${METEOR.tint[2]},${glowA})`;
+          ctx.arc(m.x, m.y, m.type === 'rare' ? 2.6 : 2.0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        const grad = ctx.createLinearGradient(m.x, m.y, tx, ty);
+        if (m.type === 'rare') {
+          grad.addColorStop(0.00, `rgba(255,250,232,${a * 1.05})`);
+          grad.addColorStop(0.15, `rgba(255,255,255,${a * 0.86})`);
+          grad.addColorStop(0.7, `rgba(255,255,255,${a * 0.15})`);
+          grad.addColorStop(1.00, 'rgba(255,255,255,0)');
+        } else {
+          grad.addColorStop(0.00, `rgba(${METEOR.tint[0]},${METEOR.tint[1]},${METEOR.tint[2]},${a})`);
+          grad.addColorStop(0.13, `rgba(255,255,255,${a * 0.82})`);
+          grad.addColorStop(0.78, `rgba(255,255,255,${a * 0.12})`);
+          grad.addColorStop(1.00, 'rgba(255,255,255,0)');
+        }
+
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = m.type === 'rare' ? 1.68 : (m.type === 'fast' ? 1.15 : (m.bright ? 1.58 : 1.15));
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(m.x, m.y);
+        ctx.lineTo(tx, ty);
+        ctx.stroke();
+
+        const headA = m.type === 'rare' ? a * 1.07 : a;
+        ctx.fillStyle = `rgba(255,255,255,${headA})`;
+        ctx.beginPath();
+        ctx.arc(m.x, m.y, m.type === 'rare' ? 1.18 : 0.86, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (m.type === 'rare' && t < 0.65) {
+          const tx2 = tx - m.vx * 0.55;
+          const ty2 = ty - m.vy * 0.55;
+          const g2 = ctx.createLinearGradient(m.x, m.y, tx2, ty2);
+          g2.addColorStop(0.0, `rgba(255,255,255,${a * 0.07})`);
+          g2.addColorStop(1.0, 'rgba(255,255,255,0)');
+          ctx.strokeStyle = g2;
+          ctx.lineWidth = 2.9;
+          ctx.beginPath();
+          ctx.moveTo(m.x, m.y);
+          ctx.lineTo(tx2, ty2);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
+    // ===================== STARS WITH VARIED RANDOM DRIFT =====================
+
+    function updateStars() {
+      const t = Date.now() * 0.001;
+
+      for (const s of stars) {
+        s.tw += s.speed;
+
+        // Apply the star's own random drift vector
+        let dx = s.driftVX || 0;
+        let dy = s.driftVY || 0;
+
+        // Add very slow organic wobble on top
+        const wobbleX = Math.sin(t * DRIFT.wobbleFreq * s.wobbleRate + s.wobblePhase) * DRIFT.wobbleAmp[s.layer];
+        const wobbleY = Math.cos(t * DRIFT.wobbleFreq * 0.7 * s.wobbleRate + s.wobblePhase * 1.3) * DRIFT.wobbleAmp[s.layer] * 0.6;
+
+        dx += wobbleX;
+        dy += wobbleY;
+
+        s.x += dx;
+        s.y += dy;
+
+        // Toroidal wrapping
+        if (s.x < -5) s.x = w + 5;
+        if (s.x > w + 5) s.x = -5;
+        if (s.y < -5) s.y = h + 5;
+        if (s.y > h + 5) s.y = -5;
+      }
+    }
+
+    function drawStars() {
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      for (const s of stars) {
+        const alpha = s.base * (0.55 + 0.45 * Math.sin(s.tw));
+        ctx.beginPath();
+        ctx.fillStyle = `rgba(255,255,255,${alpha})`;
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function frame() {
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, w, h);
+
+      updateDeepSpace();
+      drawDeepSpace();
+
+      updateStars();
+      drawStars();
+
+      updateMeteors();
+      drawMeteors();
+
+      requestAnimationFrame(frame);
+    }
+
+    function setupUI() {
+      const info = document.getElementById('info');
+      let hidden = false;
+      function toggle() { hidden = !hidden; info.classList.toggle('hidden', hidden); }
+      window.addEventListener('keydown', (e) => {
+        if (e.key.toLowerCase() === 'h') toggle();
+        if (e.key === '?') { info.classList.remove('hidden'); hidden = false; }
+      });
+      info.addEventListener('click', () => { if (!hidden) toggle(); });
+      console.log('%c[15-varied-drift] Stars now have per-star random drift directions. Some move quite differently from the pack.', 'color:#555');
+    }
+
+    // ===================== BOOT =====================
+
+    resize();
+    makeStars();
+    makeDeepSpace();
+    requestAnimationFrame(frame);
+    setupUI();
+
+    setTimeout(() => {
+      lastSpawn = performance.now();
+      nextSpawnIn = 2200 + Math.random() * 2600;
+    }, 800);
+
+    window.addEventListener('resize', () => {
+      resize();
+      makeStars();
+      makeDeepSpace();
+    });
+
+    setTimeout(() => wrap.classList.add('visible'), 650);
+  </script>
+</body>
+</html>
