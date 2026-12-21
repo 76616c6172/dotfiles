@@ -23,7 +23,7 @@ setup=$fixture/setup
 vp=$fixture/bin/vulpix-private
 export PATH="$tmp/mock:$PATH" HOME="$tmp/source" OMARCHY_PATH="$tmp/stock" HYPRLAND_INSTANCE_SIGNATURE=fixture
 export TEST_LOG=$tmp/log
-for cmd in sudo systemctl omarchy omarchy-shell omarchy-pkg-add-curated gsettings hyprctl pacman keyd go npm node ghostty uv awww; do
+for cmd in sudo systemctl omarchy omarchy-shell omarchy-pkg-add-curated gsettings hyprctl pacman keyd go npm node ghostty uv awww owe; do
   ln -s "$repo/tests/stub" "$tmp/mock/$cmd"
 done
 mkdir -p "$HOME/.config/omarchy" "$HOME/.ssh" "$HOME/.pi/agent" "$HOME/Documents"
@@ -33,18 +33,18 @@ printf '{"private":true,"dock":{"visibility":"hidden"}}' >"$HOME/.config/omarchy
 touch "$HOME/Documents/keep" "$HOME/Documents/excluded"
 cp "$fixture/restic/backup-paths.txt" "$tmp/defaults"
 "$vp" add "$HOME/Documents" >/dev/null
-# Check the actual bundled MP4 first. Stand in for the two untracked originals.
+# Verify the shipped MP4 and simulate a backup containing the older compact version.
 backgrounds=.config/omarchy/backgrounds/nox-oscura
 assets=$fixture/dotfiles/wallpaper-assets
 mp4=rubin-ascension.mp4
-hq=rubin-ascension-hq.mp4
+compact=rubin-ascension-compact.mp4
 gif=rubin-ascension.gif
-[[ -s $assets/$mp4 && $(stat -c %s "$assets/$mp4") -lt 52428800 ]]
+[[ -s $assets/$mp4 && $(stat -c %s "$assets/$mp4") -lt $((100 * 1024 * 1024)) ]]
 (cd "$assets" && sha256sum --check --ignore-missing --status rubin-ascension.sha256)
-printf 'original video' >"$hq"
+printf 'previous compact video' >"$compact"
 printf 'animation' >"$gif"
-sha256sum "$hq" "$gif" >>"$assets/rubin-ascension.sha256"
-install -Dm600 "$hq" "$HOME/$backgrounds/$mp4"
+sha256sum "$compact" "$gif" >>"$assets/rubin-ascension.sha256"
+install -Dm600 "$compact" "$HOME/$backgrounds/$mp4"
 "$vp" add "$HOME/$backgrounds/$mp4" >/dev/null
 cmp "$tmp/defaults" "$fixture/restic/backup-paths.txt"
 printf '%s\n' "\$HOME/Documents/excluded" >"$HOME/.config/vulpix/exclude.txt"
@@ -89,6 +89,8 @@ cmp "$OMARCHY_PATH/config/omarchy/shell.json" "$bad/.config/omarchy/shell.json"
 brave=$HOME/.config/BraveSoftware/Brave-Origin
 mkdir -p "$brave/Default"
 printf '%s\n' '{"browser":{"custom_chrome_frame":false}}' >"$brave/Default/Preferences"
+mkdir -p "$HOME/.local/state/omarchy/current"
+ln -s "$HOME/$backgrounds/$mp4" "$HOME/.local/state/omarchy/current/background"
 "$setup" >"$tmp/first.log"
 grep -Fxq 'omarchy default browser brave-origin' "$TEST_LOG"
 ids=(ghmbeldphafepmbegfdlkpapadhbakde elkdfophogmfbiffkgjpomjajihklnmk)
@@ -104,7 +106,9 @@ jq -e --arg pass "${ids[0]}" --arg dimly "${ids[1]}" '
   "$brave/Default/Preferences" >/dev/null
 jq -e '.brave.tabs.compact_horizontal_tabs' "$brave/Local State" >/dev/null
 movie=$HOME/$backgrounds/$mp4
-cmp "$hq" "$movie"
+# A restored compact version is upgraded and reloaded even at the same path.
+cmp "$assets/$mp4" "$movie"
+grep -Fxq 'owe refresh' "$TEST_LOG"
 grep -Fxq 'systemctl --user enable --now owed.service' "$TEST_LOG"
 grep -Fxq "omarchy theme bg set $movie" "$TEST_LOG"
 [[ ! -L $HOME/.pi && ! -L $HOME/.local/bin ]]
@@ -169,8 +173,10 @@ grep -q 'Hyprland reported configuration errors' "$tmp/invalid.log"
 [[ -f $movie && ! -L $movie && $(stat -c %a "$movie") == 600 ]]
 cmp "$movie" "$assets/$mp4"
 [[ ! -e $HOME/Downloads ]]
+installed_inode=$(stat -c %i "$movie")
 "$setup" --public --touchpad=on >"$tmp/reuse.log"
 [[ $(grep -Fxc "omarchy theme bg set $movie" "$TEST_LOG") == 3 ]]
+[[ $(stat -c %i "$movie") == "$installed_inode" && $(grep -Fxc 'owe refresh' "$TEST_LOG") == 1 ]]
 if grep -Eq '^(uv |awww|omarchy plugin disable omarchy.background)' "$TEST_LOG"; then exit 1; fi
 
 # A conflicting user file or broken checkout must leave the current background alone.

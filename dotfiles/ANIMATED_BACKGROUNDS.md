@@ -1,6 +1,6 @@
 # Animated Backgrounds
 
-Omarchy's wallpaper engine (OWE) plays the [bundled Rubin Ascension v28 video](wallpaper-assets/rubin-ascension.mp4) directly. The silent H.264 MP4 is a 40.3 MiB encode of the complete original GIF: **1440×900, 25 fps, 2,800 frames, 112 seconds**. No WebP, portrait texture, Chromium, login command or `awww` overlay is needed.
+Omarchy's wallpaper engine (OWE) plays the [bundled Rubin Ascension v28 video](wallpaper-assets/rubin-ascension.mp4) directly. The silent H.264 MP4 is a 60.5 MiB CRF 16 encode of the complete original GIF: **1440×900, 25 fps, 2,800 frames, 112 seconds**. No WebP, portrait texture, Chromium, login command or `awww` overlay is needed.
 
 ## Installation
 
@@ -10,9 +10,9 @@ A normal clone includes the video. Both `./setup --public` and `./setup` select 
 ./install/wallpaper.sh
 ```
 
-The [installer](../install/wallpaper.sh) checks the [SHA-256](wallpaper-assets/rubin-ascension.sha256) before copying the video to `~/.config/omarchy/backgrounds/nox-oscura/`. It reuses an existing verified MP4, including the larger original encode, and never overwrites a conflicting file. An older, verified MP4 or GIF transfer can still be imported if the bundled copy is missing. OWE transcodes GIFs at 20 fps by default, so prefer the MP4.
+The [installer](../install/wallpaper.sh) verifies the [SHA-256](wallpaper-assets/rubin-ascension.sha256) before copying the video to `~/.config/omarchy/backgrounds/nox-oscura/`. Rerun it to upgrade the previous 40.3 MiB MP4 in place. It refreshes OWE if the video is playing, reuses the high-quality copy on subsequent runs and never replaces custom files or symlinks. A verified older MP4 or GIF still works if the bundle is missing.
 
-To verify the bundled file independently (the other two hashes describe optional local originals):
+To verify the bundled file independently (the other hashes identify the previous MP4 and original GIF):
 
 ```bash
 (cd dotfiles/wallpaper-assets && sha256sum --check --ignore-missing rubin-ascension.sha256)
