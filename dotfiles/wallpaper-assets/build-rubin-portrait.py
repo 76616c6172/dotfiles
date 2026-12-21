@@ -17,8 +17,10 @@ import json
 import math
 import random
 import tempfile
+import time
 import urllib.request
 from pathlib import Path
+from urllib.error import HTTPError
 
 from PIL import Image
 
@@ -35,11 +37,25 @@ def source_bytes():
     if source.is_file():
         data = source.read_bytes()
     elif args.fetch:
-        try:
-            with urllib.request.urlopen(SOURCE, timeout=20) as response:
-                data = response.read(1024 * 1024)
-        except OSError as exc:
-            raise SystemExit(f"Could not fetch wallpaper artwork: {exc}") from exc
+        # The image host can return 403 for urllib's generic request.
+        request = urllib.request.Request(SOURCE, headers={
+            "User-Agent": "Omarchy-dotfiles/1.0",
+            "Accept": "image/webp",
+        })
+        for attempt in range(2):
+            try:
+                with urllib.request.urlopen(request, timeout=20) as response:
+                    data = response.read(1024 * 1024)
+                break
+            except OSError as exc:
+                if attempt == 0 and isinstance(exc, HTTPError) and exc.code == 403:
+                    print("Artwork host returned 403; retrying once in 2 seconds.", flush=True)
+                    time.sleep(2)
+                    continue
+                raise SystemExit(
+                    f"Could not fetch wallpaper artwork: {exc}\n"
+                    f"For offline setup, copy the original WebP to {source} and retry."
+                ) from exc
     else:
         parser.error(f"Supply {source.name} or use --fetch")
     if args.fetch and hashlib.sha256(data).hexdigest() != SOURCE_SHA256:

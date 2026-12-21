@@ -69,7 +69,8 @@ configure_desktop() {
       "$root/bin/omarchy-subtle-bg" start-rubin-ascension 25; then
       return 0
     fi
-    log 'Wallpaper unavailable. Keeping the static background; rerun ./setup --public to retry.' >&2
+    log 'Wallpaper unavailable. Keeping the static background. Retry just the wallpaper:' >&2
+    printf '    omarchy-subtle-bg generate-rubin-ascension 25 && omarchy-subtle-bg start-rubin-ascension 25\n' >&2
   fi
   if jq -e '(.disabledPlugins // []) | index("omarchy.background") != null' "$shell" >/dev/null && ! pgrep -x awww-daemon >/dev/null; then
     # A private snapshot taken during playback can have the stock layer disabled.

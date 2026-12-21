@@ -9,13 +9,14 @@ Rubin Ascension (v28):
 - Generated cache: `~/.cache/omarchy-subtle-bg/starfield/rubin-ascension/`
 - Backend: `awww` animated GIF support
 
-`./setup --public` and `./setup` render the current wallpaper at 25 FPS for 112 seconds. Use `--skip-wallpaper` to skip generation. Neither the original artwork nor the multi-GB render goes into Git. On first generation the [texture builder](wallpaper-assets/README.md#source-and-rebuild) downloads the original WebP and checks its SHA-256 before decoding. If the host is unavailable, you can also copy your existing `rick-rubin-source.webp` or trusted `rubin-portrait-data.js` privately to `dotfiles/wallpaper-assets/` and retry. Both files are Git-ignored.
+`./setup --public` and `./setup` render the current wallpaper at 25 FPS for 112 seconds. Use `--skip-wallpaper` to skip generation. Neither the original artwork nor the multi-GB render goes into Git. On first generation the [texture builder](wallpaper-assets/README.md#source-and-rebuild) downloads the original WebP and checks its SHA-256 before decoding.
+
+**HTTP 403 or offline?** From the checkout, run `git pull --ff-only` and retry just the wallpaper below. If the image host is still unavailable, transfer the original `rick-rubin-source.webp` privately from the working machine into `dotfiles/wallpaper-assets/` and retry. The builder verifies the same checksum for a local file and skips the image download. The source and generated texture are Git-ignored.
 
 The first render can take tens of minutes. Reruns reuse the cache for the same resolution and source files. Login never downloads or renders. To retry just this step after setup (requires `chromium`, `uv`, `ffmpeg` and `awww`):
 
 ```bash
-omarchy-subtle-bg generate-rubin-ascension 25
-omarchy-subtle-bg start-rubin-ascension 25
+omarchy-subtle-bg generate-rubin-ascension 25 && omarchy-subtle-bg start-rubin-ascension 25
 ```
 
 Hyprland starts it from `hypr/autostart.lua`:

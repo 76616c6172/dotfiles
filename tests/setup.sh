@@ -157,6 +157,7 @@ grep -Fq 'reusing validated v28 cache' "$tmp/public.log"
 rm "$fixture/dotfiles/wallpaper-assets/rubin-portrait-data.js"
 SIMULATE_OFFLINE=1 "$setup" --public --touchpad=on &>"$tmp/offline.log"
 grep -Fq 'Wallpaper unavailable' "$tmp/offline.log"
+grep -Fq 'omarchy-subtle-bg generate-rubin-ascension 25 && omarchy-subtle-bg start-rubin-ascension 25' "$tmp/offline.log"
 [[ $(grep -c '^omarchy-subtle-bg start-' "$TEST_LOG") == 2 ]]
 
 # An older snapshot used absolute checkout paths. Only migrate Pi auth, never executables.
