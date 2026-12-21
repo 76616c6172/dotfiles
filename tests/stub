@@ -7,11 +7,8 @@ if [[ -n ${RESTIC_PASSWORD:-}${R2_SECRET_ACCESS_KEY:-}${RESTIC_REPOSITORY:-} ]];
   exit 90
 fi
 case "$cmd $*" in
-  'hyprctl -j devices')
-    if [[ ${SIMULATE_TOUCHPAD:-} ]]; then echo '{"mice":[{"name":"sample-touchpad"}]}'; else echo '{"mice":[]}'; fi
-    exit 0
-    ;;
-  'systemctl --user show-environment') exit 0 ;;
+  'hyprctl version' | 'systemctl --user show-environment') exit 0 ;;
+  'hyprctl -j devices') echo '{"mice":[{"name":"sample-touchpad"}]}' ;;
   'hyprctl configerrors') echo "${SIMULATE_ERROR:-}" ;;
   'omarchy install browser brave-origin') ln -s "$0" "${0%/*}/brave-origin" ;;
   'omarchy default browser brave-origin') touch "$TEST_LOG.brave" ;;

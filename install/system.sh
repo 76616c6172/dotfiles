@@ -1,5 +1,4 @@
 # shellcheck shell=bash
-guard_changed=false
 
 install_system_file() {
   local src=$root/system/$1 dest=$2
@@ -19,19 +18,9 @@ install_user_unit() {
   unit_changed=true
 }
 
-enable_user_service() {
-  local unit=$1 changed=${2:-false}
-  install_user_unit "$unit"
-  systemctl --user enable "$unit"
-  if $unit_changed || $changed; then
-    systemctl --user restart "$unit"
-  else
-    systemctl --user start "$unit"
-  fi
-}
-
 configure_system() {
-  local user keyd_changed=false
+  local user keyd_changed=false unit_changed=false
+  local stay_awake=dotvulpix-stay-awake-inhibit.service
   user=$(id -un)
   if [[ $(getent passwd "$user" | cut -d: -f7) != /usr/bin/zsh ]]; then
     sudo usermod -s /usr/bin/zsh "$user"
@@ -54,15 +43,11 @@ configure_system() {
   fi
   install_user_unit omarchy-crash-watch.service.d/urgency.conf
   if $unit_changed; then systemctl --user try-restart omarchy-crash-watch.service; fi
-  enable_user_service dotvulpix-stay-awake-inhibit.service
-
-  if [[ $touchpad == on ]]; then
-    if [[ " $(id -nG "$user") " != *' input '* ]]; then
-      log 'Granting input device access for the touchpad guard; log out and back in.'
-      sudo usermod -aG input "$user"
-    fi
-    enable_user_service hypr-touchpad-guard.service "$guard_changed"
-  elif [[ -f $HOME/.config/systemd/user/hypr-touchpad-guard.service ]]; then
-    systemctl --user disable --now hypr-touchpad-guard.service
+  install_user_unit "$stay_awake"
+  systemctl --user enable "$stay_awake"
+  if $unit_changed; then
+    systemctl --user restart "$stay_awake"
+  else
+    systemctl --user start "$stay_awake"
   fi
 }

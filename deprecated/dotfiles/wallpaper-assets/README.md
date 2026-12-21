@@ -1,7 +1,7 @@
 # Rubin Presence · v26
 
 Browser prototype: [`../26-varied-drift-rubin-presence.html`](../26-varied-drift-rubin-presence.html).
-Open directly from disk, or follow its link in the root Wallpaper Atlas.
+Open directly from disk, or follow its link in the [archived Wallpaper Atlas](../../index.html). Run examples below from `deprecated/`.
 It branches from v23 Gentle Drift, without changing v23 or desktop autostart.
 There is **no v26 offline wallpaper renderer yet**; approve the look before
 porting this pass to the cached-frame / awww pipeline.
@@ -34,7 +34,7 @@ at most 240 points, with no per-frame pixel reads or text rasterization.
 
 The original `rick-rubin-source.webp` and derived `rubin-portrait-data.js` are intentionally not distributed. The portrait examples (v26 and v28) require local assets; use only material you have rights to use. The other examples work without them.
 
-Browser previews and explicit GIF renders need this texture. Desktop setup uses [prerendered media](../ANIMATED_BACKGROUNDS.md). `--fetch` uses a local `rick-rubin-source.webp` if present, otherwise it fetches the original from `pbs.twimg.com` in memory. It verifies the expected SHA-256 before decoding and writes only the ignored texture. Without `--fetch`, the builder requires a local input and does not check it against the original.
+Browser previews and explicit GIF renders need this texture. Desktop setup uses [prerendered media](../../../dotfiles/ANIMATED_BACKGROUNDS.md). `--fetch` uses a local `rick-rubin-source.webp` if present, otherwise it fetches the original from `pbs.twimg.com` in memory. It verifies the expected SHA-256 before decoding and writes only the ignored texture. Without `--fetch`, the builder requires a local input and does not check it against the original.
 
 ```bash
 uv run dotfiles/wallpaper-assets/build-rubin-portrait.py --fetch

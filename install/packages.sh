@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 install_packages() {
   local pkg
-  local -a packages=(go foot ffmpeg imagemagick inter-font keychain restic keyd uv zsh
+  local -a packages=(go foot inter-font keychain restic keyd uv zsh
     tmux wtype fzf fd zoxide jq eza bat inotify-tools neovim nodejs npm tobi-try)
   local -a aur=(maplemono-nf-unhinted nier-cursors-bin)
   if $wallpaper; then packages+=(owe); fi
@@ -24,19 +24,13 @@ install_packages() {
   done
 }
 
-build_helpers() {
-  local name target
-  local -a names=(hypr-icons)
-  if [[ $touchpad == on ]]; then names+=(hypr-touchpad-guard); fi
-  for name in "${names[@]}"; do
-    log "Building $name"
-    target=$HOME/.local/share/dotvulpix/bin/$name
-    CGO_ENABLED=0 go build -C "$root/packages/$name-go" -buildvcs=false -trimpath -ldflags='-s -w' -o "$work/$name" .
-    if [[ ! -x $target ]] || ! cmp -s "$work/$name" "$target"; then
-      install -Dm755 "$work/$name" "$target"
-      if [[ $name == hypr-touchpad-guard ]]; then guard_changed=true; fi
-    fi
-  done
+build_hypr_icons() {
+  local target=$HOME/.local/share/dotvulpix/bin/hypr-icons
+  log 'Building hypr-icons'
+  CGO_ENABLED=0 go build -C "$root/packages/hypr-icons-go" -buildvcs=false -trimpath -ldflags='-s -w' -o "$work/hypr-icons" .
+  if [[ ! -x $target ]] || ! cmp -s "$work/hypr-icons" "$target"; then
+    install -Dm755 "$work/hypr-icons" "$target"
+  fi
 }
 
 install_pi_dependencies() {

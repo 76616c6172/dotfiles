@@ -1,9 +1,8 @@
 # Rubin Ascension · v28
 
 Open [`../28-varied-drift-rubin-ascension.html`](../28-varied-drift-rubin-ascension.html)
-directly in a browser, or use the root Wallpaper Atlas. **v26 is preserved**,
-including its original renderer and shared portrait atlas. The approved v28
-scene can also be rendered once for cached `awww` desktop playback.
+directly in a browser with the local texture, or use the [archived Wallpaper Atlas](../../index.html).
+The [desktop wallpaper](../../../dotfiles/ANIMATED_BACKGROUNDS.md) uses the finished MP4, not this renderer.
 
 ## Choreography
 
@@ -55,8 +54,8 @@ falls back to a flat affine sway/fade with the same dust and aura.
 
 ## Optional GIF export
 
-For desktop installation, [use the bundled loop](../ANIMATED_BACKGROUNDS.md).
-The following is only for rebuilding the browser scene, not setup or login.
+For desktop installation, [use the bundled loop](../../../dotfiles/ANIMATED_BACKGROUNDS.md).
+Run these historical examples from `deprecated/`, not the repository root. This is not part of setup or login.
 
 `bin/omarchy-subtle-bg-rubin.py` renders the actual approved HTML/JS in headless
 Chromium with seeded randomness and an explicitly stepped clock. It preserves
@@ -74,11 +73,11 @@ lossless `.render.mkv` for recovery; a successful encode removes it.
 
 ```bash
 # Slow, explicit generation; never performed implicitly at login.
-omarchy-subtle-bg generate-rubin-ascension 25
+./bin/omarchy-subtle-bg generate-rubin-ascension 25
 # Print the content-versioned cache path.
-omarchy-subtle-bg path-rubin-ascension 25
+./bin/omarchy-subtle-bg path-rubin-ascension 25
 # Preview this specific render natively, even if a packaged MP4 is installed.
-omarchy theme bg set "$(omarchy-subtle-bg path-rubin-ascension 25)"
+omarchy theme bg set "$(./bin/omarchy-subtle-bg path-rubin-ascension 25)"
 ```
 
 Generation needs `uv`, Chromium, ffmpeg and ffprobe; `uv` resolves Playwright and
@@ -94,7 +93,7 @@ kill the job:
 systemd-run --user --unit=dotvulpix-render-rubin \
   --property=Type=exec --property=Nice=10 --property=CPUWeight=20 \
   --property=RuntimeMaxSec=infinity --property=TimeoutStartSec=infinity \
-  "$HOME/.local/bin/omarchy-subtle-bg" generate-rubin-ascension 25
+  "$PWD/bin/omarchy-subtle-bg" generate-rubin-ascension 25
 journalctl --user -fu dotvulpix-render-rubin
 ```
 

@@ -3,10 +3,9 @@
 set -Eeuo pipefail
 
 usage() {
-  printf '%s\n' 'Usage: ./setup [--check] [--public] [--touchpad=auto|on|off] [--skip-wallpaper]' \
+  printf '%s\n' 'Usage: ./setup [--check] [--public] [--skip-wallpaper]' \
     '  --check           Preview locally. No writes, downloads, sudo or R2 access.' \
     '  --public          Do not restore private state (default: restore missing files).' \
-    '  --touchpad=auto   Enable the typing guard for one touchpad (grants input group).' \
     '  --skip-wallpaper  Skip importing and selecting the native animated wallpaper.'
 }
 
@@ -19,13 +18,11 @@ log() { printf '==> %s\n' "$*"; }
 check=false
 restore=true
 wallpaper=true
-touchpad=auto
 for arg in "$@"; do
   case $arg in
     --check) check=true ;;
     --public) restore=false ;;
     --skip-wallpaper) wallpaper=false ;;
-    --touchpad=auto | --touchpad=on | --touchpad=off) touchpad=${arg#*=} ;;
     -h | --help)
       usage
       exit 0
@@ -71,17 +68,11 @@ if ! $check; then
   done
   [[ -f $HOME/.config/hypr/hyprland.lua && -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]] ||
     die 'Run in an Omarchy 4 Hyprland session with the stock hyprland.lua loader.'
-  hyprctl -j devices >/dev/null
+  hyprctl version >/dev/null
   systemctl --user show-environment >/dev/null
 fi
 
-if [[ $touchpad == auto ]]; then
-  touchpad=off
-  if hyprctl -j devices 2>/dev/null | jq -e '[.mice[].name | select(test("touchpad"; "i"))] | length == 1' >/dev/null 2>&1; then
-    touchpad=on
-  fi
-fi
-log "Touchpad guard: $touchpad (on grants the input group); native wallpaper: $wallpaper"
+log "Use native wallpaper: $wallpaper"
 collect_links
 validate_sources
 validate_destinations
@@ -97,7 +88,7 @@ if $check; then
   install_packages
   apply_links
   configure_git
-  log 'Build Go helpers, install locked Pi dependencies, set up keyd and user services'
+  log 'Build hypr-icons, install locked Pi dependencies, set up keyd and user services'
   log 'Set Zsh, Ghostty, Neovim, Nox Oscura, cursors and Omarchy plugins; validate Hyprland'
   log 'Install and select Brave Origin; register Proton Pass and Dimly; seed only a new profile'
   if $wallpaper; then log 'Select the verified Rubin Ascension loop bundled in Git with Omarchy (no download or render)'; fi
@@ -115,7 +106,7 @@ if $restore; then
 fi
 install_packages
 keyd check "$root/system/etc-keyd/default.conf" "$root/system/etc-keyd/magic-keyboard.conf"
-build_helpers
+build_hypr_icons
 install_pi_dependencies
 apply_links
 configure_git
@@ -123,4 +114,4 @@ configure_pi
 configure_system
 configure_brave
 configure_desktop
-log 'Done. Log out and back in for the new shell, group membership and autostart.'
+log 'Done. Log out and back in for the new shell and autostart.'

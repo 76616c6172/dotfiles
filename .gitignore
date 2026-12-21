@@ -44,15 +44,9 @@ Brave-Origin/
 !/bin/dotvulpix-scratchpad
 !/bin/dotvulpix-stay-awake-inhibit
 !/bin/hypr-icons
-!/bin/hypr-touchpad-guard
 !/bin/omarchy-launch-floating-terminal-with-presentation
 !/bin/omarchy-launch-or-focus-tui
 !/bin/omarchy-launch-tui
-!/bin/omarchy-subtle-bg
-!/bin/omarchy-subtle-bg-gentle.py
-!/bin/omarchy-subtle-bg-ocean.py
-!/bin/omarchy-subtle-bg-painterly.py
-!/bin/omarchy-subtle-bg-rubin.py
 !/bin/pi-cloud
 !/bin/vulpix-private
 
@@ -82,10 +76,10 @@ Brave-Origin/
 /restic/exclude.txt
 /dotfiles/nox-oscura/backgrounds/*
 !/dotfiles/nox-oscura/backgrounds/0-black.jpg
-/dotfiles/wallpaper-assets/rick-rubin-source.webp
+rick-rubin-source.webp
 rubin-ascension*.mp4
 !/dotfiles/wallpaper-assets/rubin-ascension.mp4
 rubin-ascension.gif
 *-25fps-112s-*.gif
-/dotfiles/wallpaper-assets/rubin-portrait-data.js
-/dotfiles/wallpaper-assets/.rubin-*/
+rubin-portrait-data.js
+.rubin-*/

@@ -12,12 +12,12 @@ cd ~/dev/dotfiles
 ./setup --public --check  # preview; no downloads, sudo, R2 or writes
 ```
 
-Review the plan and the input permissions below, then **choose one**:
+Review the plan, then **choose one**:
 
 - `./setup --public` installs the configuration without reading a backup. No credentials needed.
 - `./setup` also restores missing files from **your own** existing [private backup](restic/README.md). Export the R2 and Restic credentials in the calling shell first. Setup never initializes a backup repository or uploads data.
 
-Do not use `sudo ./setup`. Log out and back in for Zsh, group membership and startup programs. Check `hyprctl configerrors` and `systemctl --user --failed`.
+Do not use `sudo ./setup`. Log out and back in for Zsh and startup programs. Check `hyprctl configerrors` and `systemctl --user --failed`.
 
 `--check` previews packages and links; it does not test R2 or start a desktop.
 
@@ -25,9 +25,11 @@ Do not use `sudo ./setup`. Log out and back in for Zsh, group membership and sta
 
 **Wallpaper:** Both setup modes select [Rubin Ascension](dotfiles/ANIMATED_BACKGROUNDS.md) with Omarchy's native wallpaper engine. The complete 112-second loop is a regular Git file (60.5 MiB MP4, CRF 16). No Git LFS, separate download, render or login script. To apply just the wallpaper after pulling, run `./install/wallpaper.sh`. Use `--skip-wallpaper` to skip selection.
 
-**Input permissions:** `--touchpad=auto` enables the Ghostty typing guard only when Hyprland reports one touchpad. It grants the user `input` group access, which can read all keyboard events. Use `--touchpad=off` to avoid that grant; disabling the service does not revoke existing group membership. `--touchpad=on` forces installation; see [device overrides](packages/hypr-touchpad-guard-go/README.md). The standard keyd layout swaps left Alt/Super, maps Caps Lock to Escape, right Shift to Ctrl and Copilot/F23 to F9. A separate USB Magic Keyboard rule preserves its modifier order.
+**Input:** Hyprland and libinput handle touchpad typing protection. Setup does not install a touchpad daemon or add your account to the `input` group. The keyd layout swaps left Alt/Super, maps Caps Lock to Escape, right Shift to Ctrl and Copilot/F23 to F9. A separate USB Magic Keyboard rule preserves its modifier order.
 
 ## Before migrating from an older checkout
+
+If you ran an older laptop setup, [remove the retired touchpad guard](deprecated/README.md#touchpad-guard) once. Updating does not stop a previously installed service or revoke permissions. The [archive](deprecated/) is for reference only; setup works without it.
 
 Migrate any custom path list and exclusion file into `~/.config/vulpix/` **before taking a fresh backup with this checkout's `bin/vulpix-private` on the source machine**. See [private state](restic/README.md). Review `bin/vulpix-private list` first. Older snapshots may lack private backup rules or the current shell layout. Keep the old checkout: `~/.pi` and `~/.local/bin` may still point into it.
 
@@ -48,9 +50,9 @@ bin/vulpix-private backup
 ## What setup owns
 
 - [`setup`](setup) is the Bash entry point. It checks sources and credentials and limits the backup environment to the private helper. No configuration-management runtime or extra collection is needed.
-- [`install/packages.sh`](install/packages.sh) uses Omarchy's package and terminal installers, including the `maplemono-nf-unhinted` and `nier-cursors-bin` AUR packages. It builds the Go helpers locally and installs locked Pi extension dependencies. The Neovim config bootstraps LazyVim on first launch.
+- [`install/packages.sh`](install/packages.sh) uses Omarchy's package and terminal installers, including the `maplemono-nf-unhinted` and `nier-cursors-bin` AUR packages. It builds `hypr-icons` locally and installs locked Pi extension dependencies. The Neovim config bootstraps LazyVim on first launch.
 - [`install/files.sh`](install/files.sh) is the link manifest. It links individual commands, Pi resources and Hyprland Lua overrides, **not** whole `~/.local/bin`, `~/.pi` or `~/.config/hypr` directories. It leaves the stock `hyprland.lua` loader, per-monitor settings and unrelated files alone. A local `~/.gitconfig` includes the public defaults and `~/.gitconfig.local`.
-- [`install/system.sh`](install/system.sh) installs root-owned keyd, systemd and udev files, plus the user services for stay-awake inhibition, crash notifications and optional touchpad suppression. Omarchy handles power-source changes itself.
+- [`install/system.sh`](install/system.sh) installs root-owned keyd, systemd and udev files, plus the user service for stay-awake inhibition and a crash notification override. Omarchy handles power-source changes itself.
 - [`install/browser.sh`](install/browser.sh) installs Brave Origin via Omarchy and selects it as the default. It registers the two Web Store extensions per user, without modifying Omarchy's flags or adding machine-wide browser policies.
 - [`install/desktop.sh`](install/desktop.sh) selects Ghostty, Neovim, Nox Oscura and NieR cursors, enables [user plugins](dotfiles/omarchy/README.md), hides the dock and checks Hyprland. Pi settings are seeded or merged; credentials, trust decisions, device ID and sessions stay local. The scratchpad directory is created, not populated with notes.
 
@@ -61,7 +63,7 @@ Conflicting user files, directories and links are moved to a private run directo
 Use `omarchy update` for the base system. After pulling changes, preview and run `./setup --public` to reconcile packages, links and services without downloading private data. Reapply edited theme files with `omarchy theme set nox-oscura`. The installer never writes to Omarchy's package tree. Use Omarchy's monitor panel for each machine.
 
 ```bash
-shellcheck -x setup install/wallpaper.sh bin/omarchy-subtle-bg tests/setup.sh tests/stub
+shellcheck -x setup install/wallpaper.sh tests/setup.sh tests/stub
 ./tests/setup.sh
 ```
 

@@ -5293,7 +5293,7 @@ start_rubin_ascension() {
     fi
     if [[ -s $gif ]]; then exec omarchy theme bg set "$gif"; fi
   fi
-  if [[ $fps == 25 ]]; then exec "$repo/install/wallpaper.sh"; fi
+  if [[ $fps == 25 ]]; then exec "$repo/../install/wallpaper.sh"; fi
   log "v28 cache missing; run: omarchy-subtle-bg generate-rubin-ascension $fps"
   return 1
 }

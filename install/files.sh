@@ -14,10 +14,9 @@ collect_links() {
   local name
   for name in dotvulpix-{crash-watch,scratchpad,stay-awake-inhibit} hypr-icons \
     omarchy-launch-{floating-terminal-with-presentation,or-focus-tui,tui} \
-    omarchy-subtle-bg pi-cloud vulpix-private; do
+    pi-cloud vulpix-private; do
     link "bin/$name" ".local/bin/$name"
   done
-  if [[ $touchpad == on ]]; then link bin/hypr-touchpad-guard .local/bin/hypr-touchpad-guard; fi
 
   link dotfiles/zsh/.zshrc .zshrc
   link dotfiles/zsh/powerlevel10k/p10k.zsh .p10k.zsh
@@ -32,7 +31,7 @@ collect_links() {
   for name in alacritty/alacritty.toml fontconfig/fonts.conf foot/foot.ini ghostty/{config,small-tabs.css} \
     gtk-{3,4}.0/settings.ini nvim superfile zed/{settings.json,keymap.json,themes} \
     hypr/{autostart,bindings,input,looknfeel}.lua \
-    omarchy/plugins/nox.{active-window,battery,menu,workspaces}; do
+    omarchy/plugins/nox.{active-window,battery,menu}; do
     link "dotfiles/$name" ".config/$name"
   done
 
@@ -58,11 +57,11 @@ validate_sources() {
     "$root"/dotfiles/{zsh/powerlevel10k/powerlevel10k.zsh-theme,pi/settings.defaults.json} \
     "$root"/dotfiles/brave-origin/defaults.json \
     "$root"/dotfiles/pi/agent/extensions/pi-changes/package-lock.json \
-    "$root"/packages/{hypr-icons,hypr-touchpad-guard}-go/main.go \
+    "$root/packages/hypr-icons-go/main.go" \
     "$root"/system/etc-keyd/{default,magic-keyboard}.conf \
     "$root"/system/etc-systemd/system/dotvulpix-keyd-reload.service \
     "$root"/system/etc-udev/rules.d/99-dotvulpix-keyd-reload.rules \
-    "$root"/systemd/user/{hypr-touchpad-guard.service,dotvulpix-stay-awake-inhibit.service,omarchy-crash-watch.service.d/urgency.conf}; do
+    "$root"/systemd/user/{dotvulpix-stay-awake-inhibit.service,omarchy-crash-watch.service.d/urgency.conf}; do
     [[ -e $src ]] || die "Missing source: $src"
     if [[ $src == "$root"/bin/* && ! -x $src ]]; then die "Not executable: $src"; fi
   done

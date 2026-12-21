@@ -15,7 +15,8 @@ trap 'echo "test failed at line $LINENO" >&2' ERR
 fixture=$tmp/'fresh checkout'
 mkdir -p "$fixture" "$tmp/mock" "$tmp/stock/config/omarchy"
 # Never copy ignored files from a live checkout. Use the checked-out versions of tracked paths.
-(cd "$repo" && git ls-files -z | while IFS= read -r -d '' f; do
+# Setup must work even when the entire historical archive is absent.
+(cd "$repo" && git ls-files -z -- ':!deprecated/' | while IFS= read -r -d '' f; do
   if [[ -e $f || -L $f ]]; then printf '%s\0' "$f"; fi
 done | tar -cf - --no-recursion --null -T -) | tar -xf - -C "$fixture"
 cd "$tmp"
@@ -59,8 +60,11 @@ export HOME="$tmp/other user"
 grep -Fq 'native wallpaper: true' "$tmp/plan"
 grep -Fq 'Brave Origin' "$tmp/plan"
 grep -Fq 'no download or render' "$tmp/plan"
-if grep -E 'awww|chromium' "$tmp/plan" || grep -F 'omarchy-subtle-bg' "$fixture/dotfiles/hypr/autostart.lua"; then exit 1; fi
-if "$setup" --invalid &>/dev/null; then exit 1; fi
+if grep -Ei 'awww|chromium|omarchy-subtle-bg|touchpad|input group|deprecated/' "$tmp/plan" ||
+  grep -F 'omarchy-subtle-bg' "$fixture/dotfiles/hypr/autostart.lua"; then exit 1; fi
+for option in --invalid --touchpad={auto,on,off}; do
+  if "$setup" --check "$option" &>/dev/null; then exit 1; fi
+done
 mkdir -p "$HOME/.config/"{hypr,omarchy} "$HOME/.local/bin" "$HOME/.pi/agent/sessions"
 printf 'stock loader' >"$HOME/.config/hypr/hyprland.lua"
 printf '{"stock":true}' >"$OMARCHY_PATH/config/omarchy/shell.json"
@@ -134,7 +138,6 @@ printf '# Local policy\n' >>"$HOME/.config/vulpix/backup-paths.txt"
 backups=$HOME/.local/state/dotvulpix/backups
 runs=("$backups"/*)
 [[ ${#runs[@]} == 1 && -L ${runs[0]}/.zshrc && $(<"${runs[0]}/.config/hypr/bindings.lua") == 'original binding' ]]
-[[ ! -e $HOME/.config/systemd/user/hypr-touchpad-guard.service ]]
 printf 'edited' >"$HOME/.ssh/demo"
 printf '{"custom":true}' >"$brave/Default/Preferences"
 printf '{"changed":true}' >"$brave/Local State"
@@ -160,11 +163,17 @@ mkdir -p "$review"
 printf '{}\n' >"$review/package.json"
 printf '{}\n' >"$review/package-lock.json"
 rm "$movie"
-env -u RESTIC_PASSWORD SIMULATE_TOUCHPAD=1 "$setup" --public &>"$tmp/public.log"
+env -u RESTIC_PASSWORD "$setup" --public &>"$tmp/public.log"
 [[ $HOME/.pi/agent/extensions/pi-diff-review -ef $review ]]
 jq -e '.packages == ["other", "./extensions/pi-diff-review"]' "$HOME/.pi/agent/settings.json" >/dev/null
-[[ -x $HOME/.local/share/dotvulpix/bin/hypr-touchpad-guard ]]
-grep -q 'enable hypr-touchpad-guard.service' "$TEST_LOG"
+# Neither setup mode may install the old guard, probe input devices or grant input access.
+for path in .local/bin/{hypr-touchpad-guard,omarchy-subtle-bg} .local/share/dotvulpix/bin/hypr-touchpad-guard \
+  .config/systemd/user/hypr-touchpad-guard.service .config/hypr-touchpad-guard .config/omarchy/plugins/nox.workspaces; do
+  [[ ! -e $HOME/$path && ! -L $HOME/$path ]]
+done
+if grep -E 'hypr-touchpad-guard|usermod .*input|hyprctl .*devices|/deprecated/' "$TEST_LOG"; then exit 1; fi
+[[ -x $HOME/.local/share/dotvulpix/bin/hypr-icons ]]
+grep -Fxq 'systemctl --user enable dotvulpix-stay-awake-inhibit.service' "$TEST_LOG"
 if SIMULATE_ERROR=1 "$setup" --public --skip-wallpaper &>"$tmp/invalid.log"; then exit 1; fi
 grep -q 'Hyprland reported configuration errors' "$tmp/invalid.log"
 
@@ -174,23 +183,23 @@ grep -q 'Hyprland reported configuration errors' "$tmp/invalid.log"
 cmp "$movie" "$assets/$mp4"
 [[ ! -e $HOME/Downloads ]]
 installed_inode=$(stat -c %i "$movie")
-"$setup" --public --touchpad=on >"$tmp/reuse.log"
+"$setup" --public >"$tmp/reuse.log"
 [[ $(grep -Fxc "omarchy theme bg set $movie" "$TEST_LOG") == 3 ]]
 [[ $(stat -c %i "$movie") == "$installed_inode" && $(grep -Fxc 'owe refresh' "$TEST_LOG") == 1 ]]
 if grep -Eq '^(uv |awww|omarchy plugin disable omarchy.background)' "$TEST_LOG"; then exit 1; fi
 
 # A conflicting user file or broken checkout must leave the current background alone.
 printf 'user file' >"$movie"
-"$setup" --public --touchpad=on &>"$tmp/conflict.log"
+"$setup" --public &>"$tmp/conflict.log"
 [[ $(<"$movie") == 'user file' ]]
 grep -Fq 'checksum mismatch' "$tmp/conflict.log"
 rm "$movie"
 printf 'truncated' >"$assets/$mp4"
-"$setup" --public --touchpad=on &>"$tmp/corrupt.log"
+"$setup" --public &>"$tmp/corrupt.log"
 [[ ! -e $movie ]]
 grep -Fq 'checksum mismatch' "$tmp/corrupt.log"
 rm "$assets/$mp4"
-"$setup" --public --touchpad=on &>"$tmp/offline.log"
+"$setup" --public &>"$tmp/offline.log"
 grep -Fq 'Wallpaper unavailable' "$tmp/offline.log"
 grep -Fq './install/wallpaper.sh' "$tmp/offline.log"
 [[ $(grep -c '^omarchy theme bg set ' "$TEST_LOG") == 3 ]]
@@ -199,7 +208,7 @@ grep -Fq './install/wallpaper.sh' "$tmp/offline.log"
 cache=$HOME/.cache/omarchy-subtle-bg/starfield/rubin-ascension
 mkdir -p "$cache"
 cp "$gif" "$cache/1440x900-25fps-112s-old.gif"
-"$setup" --public --touchpad=on >"$tmp/migrate.log"
+"$setup" --public >"$tmp/migrate.log"
 cmp "$gif" "$HOME/$backgrounds/$gif"
 grep -Fxq "omarchy theme bg set $HOME/$backgrounds/$gif" "$TEST_LOG"
 # The same file received under its original name needs neither a rename nor a render.
@@ -208,7 +217,8 @@ mkdir -p "$HOME/Downloads"
 mv "$cache/1440x900-25fps-112s-old.gif" "$HOME/Downloads/"
 env -i PATH="$PATH" HOME="$HOME" TEST_LOG="$TEST_LOG" "$fixture/install/wallpaper.sh"
 cmp "$gif" "$HOME/$backgrounds/$gif"
-env -i PATH="$PATH" HOME="$HOME" TEST_LOG="$TEST_LOG" "$fixture/bin/omarchy-subtle-bg" start-rubin-ascension 25
+rm "$HOME/Downloads/1440x900-25fps-112s-old.gif"
+env -i PATH="$PATH" HOME="$HOME" TEST_LOG="$TEST_LOG" "$fixture/install/wallpaper.sh"
 [[ $(grep -Fxc "omarchy theme bg set $HOME/$backgrounds/$gif" "$TEST_LOG") == 3 ]]
 [[ ! -e $HOME/.local/state/omarchy-subtle-bg ]]
 
@@ -227,4 +237,4 @@ mv "$HOME/.pi" "$HOME/prev"
 ln -s "$fixture/dotfiles/pi" "$HOME/.pi"
 if "$vp" restore &>/dev/null; then exit 1; fi
 [[ ! -e $fixture/dotfiles/pi/agent/auth.json ]]
-printf 'ok: clean checkout, dry run, two installs, laptop/desktop and portable Restic restore\n'
+printf 'ok: archive-free checkout, dry run, repeat installs, native input and portable Restic restore\n'

@@ -4,7 +4,9 @@
 Setup links the plugins, waits for Omarchy to discover them and uses the native
 plugin commands. Keep the existing layout, clock settings and unrelated widgets.
 The default layout uses `nox.menu`, stock `omarchy.workspaces`, `nox.active-window`
-and the `nox.battery` service. The alternate `nox.workspaces` is installed but not selected.
+and the `nox.battery` service. The unused `nox.workspaces` clone is archived.
+If you manually selected it, run `omarchy plugin enable omarchy.workspaces`
+before updating to switch back to the stock widget.
 
 ## Indicators: use the stock widget
 

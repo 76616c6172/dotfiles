@@ -4,8 +4,7 @@ set -euo pipefail
 BINARY="$HOME/.local/share/dotvulpix/bin/hypr-touchpad-guard"
 
 if [ ! -x "$BINARY" ]; then
-  echo "hypr-touchpad-guard is not installed yet: $BINARY" >&2
-  echo "Run ./setup --touchpad=on from your dotvulpix checkout." >&2
+  echo "hypr-touchpad-guard is retired and no longer installed by setup." >&2
   exit 1
 fi
 

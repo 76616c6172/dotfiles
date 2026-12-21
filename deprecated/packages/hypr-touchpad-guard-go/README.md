@@ -1,4 +1,6 @@
-# hypr-touchpad-guard-go
+# hypr-touchpad-guard-go (retired)
+
+Do not reinstall this service. See [removing an existing installation](../../README.md#touchpad-guard).
 
 Tiny Hyprland helper that temporarily suppresses the touchpad after keyboard input (Ghostty by default).
 
@@ -23,7 +25,7 @@ The service reads optional machine-specific overrides from:
 ~/.config/hypr-touchpad-guard/config.env
 ```
 
-Defaults live in `main.go`. Setup leaves existing overrides alone. After editing, run `systemctl --user restart hypr-touchpad-guard`.
+Defaults live in `main.go`. These notes describe the retired service, not the current setup.
 
 Important values:
 
@@ -48,7 +50,7 @@ Set `DEBUG=1` in `config.env` (or the process environment) to log every grab/ung
 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o hypr-touchpad-guard .
 ```
 
-`./setup` builds this package on machines with one detected touchpad (or `--touchpad=on`) into:
+The former installer wrote the binary to:
 
 ```sh
 ~/.local/share/dotvulpix/bin/hypr-touchpad-guard
