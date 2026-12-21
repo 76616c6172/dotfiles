@@ -25,7 +25,11 @@ Do not use `sudo ./setup`. Log out and back in for Zsh and startup programs. Che
 
 **Wallpaper:** Both setup modes select [Rubin Ascension](dotfiles/ANIMATED_BACKGROUNDS.md) with Omarchy's native wallpaper engine. The complete 112-second loop is a regular Git file (60.5 MiB MP4, CRF 16). No Git LFS, separate download, render or login script. To apply just the wallpaper after pulling, run `./install/wallpaper.sh`. Use `--skip-wallpaper` to skip selection.
 
-**Input:** Hyprland and libinput handle touchpad typing protection. Setup does not install a touchpad daemon or add your account to the `input` group. The keyd layout swaps left Alt/Super, maps Caps Lock to Escape, right Shift to Ctrl and Copilot/F23 to F9. A separate USB Magic Keyboard rule preserves its modifier order.
+**Input:** The keyd layout swaps left Alt/Super, maps Caps Lock to Escape, right Shift to Ctrl and Copilot/F23 to F9. A separate USB Magic Keyboard rule preserves its modifier order.
+
+Both setup modes mark [keyd's virtual keyboard](system/etc-libinput/local-overrides.quirks) as internal so libinput can suppress accidental touches while typing. This also applies to external keyboards routed through keyd. No touchpad daemon or `input` group membership is needed.
+
+Setup validates the merged `/etc/libinput/local-overrides.quirks` with `libinput-tools` before installing it. Unrelated rules are preserved; an existing keyd rule or symlink is left alone. **Log out and back in or reboot** after the first installation. Reloading Hyprland's config alone doesn't reload libinput's rules.
 
 ## Before migrating from an older checkout
 
@@ -52,7 +56,7 @@ bin/vulpix-private backup
 - [`setup`](setup) is the Bash entry point. It checks sources and credentials and limits the backup environment to the private helper. No configuration-management runtime or extra collection is needed.
 - [`install/packages.sh`](install/packages.sh) uses Omarchy's package and terminal installers, including the `maplemono-nf-unhinted` and `nier-cursors-bin` AUR packages. It builds `hypr-icons` locally and installs locked Pi extension dependencies. The Neovim config bootstraps LazyVim on first launch.
 - [`install/files.sh`](install/files.sh) is the link manifest. It links individual commands, Pi resources and Hyprland Lua overrides, **not** whole `~/.local/bin`, `~/.pi` or `~/.config/hypr` directories. It leaves the stock `hyprland.lua` loader, per-monitor settings and unrelated files alone. A local `~/.gitconfig` includes the public defaults and `~/.gitconfig.local`.
-- [`install/system.sh`](install/system.sh) installs root-owned keyd, systemd and udev files, plus the user service for stay-awake inhibition and a crash notification override. Omarchy handles power-source changes itself.
+- [`install/system.sh`](install/system.sh) installs root-owned keyd, libinput, systemd and udev files, plus the user service for stay-awake inhibition and a crash notification override. Omarchy handles power-source changes itself.
 - [`install/browser.sh`](install/browser.sh) installs Brave Origin via Omarchy and selects it as the default. It registers the two Web Store extensions per user, without modifying Omarchy's flags or adding machine-wide browser policies.
 - [`install/desktop.sh`](install/desktop.sh) selects Ghostty, Neovim, Nox Oscura and NieR cursors, enables [user plugins](dotfiles/omarchy/README.md), hides the dock and checks Hyprland. Pi settings are seeded or merged; credentials, trust decisions, device ID and sessions stay local. The scratchpad directory is created, not populated with notes.
 

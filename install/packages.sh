@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 install_packages() {
   local pkg
-  local -a packages=(go foot inter-font keychain restic keyd uv zsh
+  local -a packages=(go foot inter-font keychain restic keyd libinput-tools uv zsh
     tmux wtype fzf fd zoxide jq eza bat inotify-tools neovim nodejs npm tobi-try)
   local -a aur=(maplemono-nf-unhinted nier-cursors-bin)
   if $wallpaper; then packages+=(owe); fi

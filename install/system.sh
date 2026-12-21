@@ -8,6 +8,33 @@ install_system_file() {
   keyd_changed=true
 }
 
+# libinput reads one shared local file. Keep machine-specific rules and never
+# override an existing keyd policy, even if it uses a different section name.
+install_keyd_quirk() {
+  local dest=$1 rule=$root/system/etc-libinput/local-overrides.quirks
+  local staged=$work/libinput/local-overrides.quirks
+  if [[ -L ${dest%/*} || -L $dest || ( -e $dest && ( ! -f $dest || ! -r $dest ) ) ]]; then
+    log "Skipping linked or inaccessible $dest; merge $rule manually." >&2
+    return 0
+  fi
+  if [[ -f $dest ]] && grep -Eiq '^[[:space:]]*(\[keyd virtual keyboard\]|MatchName[[:space:]]*=[[:space:]]*keyd.*keyboard)' "$dest"; then
+    log "Keeping existing keyd rule in $dest"
+    return 0
+  fi
+
+  mkdir -p -- "${staged%/*}"
+  {
+    if [[ -s $dest ]]; then
+      cat -- "$dest"
+      printf '\n\n'
+    fi
+    cat -- "$rule"
+  } >"$staged"
+  libinput quirks validate --data-dir "${staged%/*}" || die "Invalid libinput rules; not changing $dest"
+  sudo install -DT --backup=numbered -m644 -o root -g root -- "$staged" "$dest"
+  log 'Installed the keyd libinput rule. Log out and back in or reboot to activate native typing protection.'
+}
+
 install_user_unit() {
   local src=$root/systemd/user/$1 dest=$HOME/.config/systemd/user/$1
   unit_changed=false
@@ -26,6 +53,7 @@ configure_system() {
     sudo usermod -s /usr/bin/zsh "$user"
   fi
 
+  install_keyd_quirk /etc/libinput/local-overrides.quirks
   install_system_file etc-keyd/default.conf /etc/keyd/default.conf
   install_system_file etc-keyd/magic-keyboard.conf /etc/keyd/magic-keyboard.conf
   install_system_file etc-systemd/system/dotvulpix-keyd-reload.service /etc/systemd/system/dotvulpix-keyd-reload.service

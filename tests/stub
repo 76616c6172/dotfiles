@@ -10,6 +10,7 @@ case "$cmd $*" in
   'hyprctl version' | 'systemctl --user show-environment') exit 0 ;;
   'hyprctl -j devices') echo '{"mice":[{"name":"sample-touchpad"}]}' ;;
   'hyprctl configerrors') echo "${SIMULATE_ERROR:-}" ;;
+  'libinput quirks validate --data-dir '*) [[ -s $4/local-overrides.quirks && -z ${SIMULATE_BAD_QUIRK:-} ]] || exit 1 ;;
   'omarchy install browser brave-origin') ln -s "$0" "${0%/*}/brave-origin" ;;
   'omarchy default browser brave-origin') touch "$TEST_LOG.brave" ;;
   'omarchy default browser')

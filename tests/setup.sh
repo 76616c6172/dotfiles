@@ -24,7 +24,7 @@ setup=$fixture/setup
 vp=$fixture/bin/vulpix-private
 export PATH="$tmp/mock:$PATH" HOME="$tmp/source" OMARCHY_PATH="$tmp/stock" HYPRLAND_INSTANCE_SIGNATURE=fixture
 export TEST_LOG=$tmp/log
-for cmd in sudo systemctl omarchy omarchy-shell omarchy-pkg-add-curated gsettings hyprctl pacman keyd go npm node ghostty uv awww owe; do
+for cmd in sudo systemctl omarchy omarchy-shell omarchy-pkg-add-curated gsettings hyprctl pacman keyd libinput go npm node ghostty uv awww owe; do
   ln -s "$repo/tests/stub" "$tmp/mock/$cmd"
 done
 mkdir -p "$HOME/.config/omarchy" "$HOME/.ssh" "$HOME/.pi/agent" "$HOME/Documents"
@@ -60,6 +60,8 @@ export HOME="$tmp/other user"
 grep -Fq 'native wallpaper: true' "$tmp/plan"
 grep -Fq 'Brave Origin' "$tmp/plan"
 grep -Fq 'no download or render' "$tmp/plan"
+grep -Fq 'libinput-tools' "$tmp/plan"
+grep -Fq '/etc/libinput/local-overrides.quirks' "$tmp/plan"
 if grep -Ei 'awww|chromium|omarchy-subtle-bg|touchpad|input group|deprecated/' "$tmp/plan" ||
   grep -F 'omarchy-subtle-bg' "$fixture/dotfiles/hypr/autostart.lua"; then exit 1; fi
 for option in --invalid --touchpad={auto,on,off}; do
@@ -221,6 +223,47 @@ rm "$HOME/Downloads/1440x900-25fps-112s-old.gif"
 env -i PATH="$PATH" HOME="$HOME" TEST_LOG="$TEST_LOG" "$fixture/install/wallpaper.sh"
 [[ $(grep -Fxc "omarchy theme bg set $HOME/$backgrounds/$gif" "$TEST_LOG") == 3 ]]
 [[ ! -e $HOME/.local/state/omarchy-subtle-bg ]]
+
+# Exercise the shared libinput file without reading or installing into the host's /etc.
+(
+  # This direct helper call bypasses setup's credential isolation.
+  unset RESTIC_REPOSITORY RESTIC_PASSWORD R2_ACCOUNT_ID R2_BUCKET_NAME R2_ACCESS_KEY R2_SECRET_ACCESS_KEY
+  # shellcheck source=install/system.sh
+  source "$fixture/install/system.sh"
+  root=$fixture work=$tmp/quirks-stage
+  file=$tmp/etc/libinput/local-overrides.quirks
+  log() { :; }
+  die() { echo "$*" >&2; exit 1; }
+  sudo() {
+    [[ $1 == install && ${!#} == "$file" ]] || exit 1
+    install -DT --backup=numbered -m644 -- "${@: -2}"
+  }
+  install_keyd_quirk "$file"
+  cmp "$fixture/system/etc-libinput/local-overrides.quirks" "$file"
+  grep -Fxq 'MatchName=keyd*keyboard' "$file"
+  grep -Fxq 'AttrKeyboardIntegration=internal' "$file"
+  install_keyd_quirk "$file"
+  [[ ! -e $file.~1~ ]]
+
+  printf '[Another keyboard]\nMatchName=Another keyboard\nAttrKeyboardIntegration=external' >"$file"
+  cp "$file" "$tmp/original"
+  if (SIMULATE_BAD_QUIRK=1 install_keyd_quirk "$file") 2>"$tmp/invalid-quirk.log"; then exit 1; fi
+  grep -Fq 'Invalid libinput rules' "$tmp/invalid-quirk.log"
+  cmp "$file" "$tmp/original"
+  install_keyd_quirk "$file"
+  cmp "$file.~1~" "$tmp/original"
+  grep -Fxq 'AttrKeyboardIntegration=external' "$file"
+  install_keyd_quirk "$file"
+  [[ $(grep -Fxc 'AttrKeyboardIntegration=internal' "$file") == 1 && ! -e $file.~2~ ]]
+
+  printf '[Custom]\nMatchName=keyd virtual keyboard\nAttrKeyboardIntegration=external\n' >"$file"
+  install_keyd_quirk "$file"
+  [[ ! -e $file.~2~ ]]
+  ln -sf "$tmp/original" "$file"
+  install_keyd_quirk "$file"
+  [[ -L $file ]]
+  cmp "$file" "$file.~1~"
+)
 
 # An older snapshot used absolute checkout paths. Only migrate Pi auth, never executables.
 legacy=$tmp/old/dev/dotvulpix

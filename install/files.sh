@@ -59,6 +59,7 @@ validate_sources() {
     "$root"/dotfiles/pi/agent/extensions/pi-changes/package-lock.json \
     "$root/packages/hypr-icons-go/main.go" \
     "$root"/system/etc-keyd/{default,magic-keyboard}.conf \
+    "$root/system/etc-libinput/local-overrides.quirks" \
     "$root"/system/etc-systemd/system/dotvulpix-keyd-reload.service \
     "$root"/system/etc-udev/rules.d/99-dotvulpix-keyd-reload.rules \
     "$root"/systemd/user/{dotvulpix-stay-awake-inhibit.service,omarchy-crash-watch.service.d/urgency.conf}; do

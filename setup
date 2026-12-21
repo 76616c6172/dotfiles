@@ -89,6 +89,7 @@ if $check; then
   apply_links
   configure_git
   log 'Build hypr-icons, install locked Pi dependencies, set up keyd and user services'
+  log 'Validate and add the keyd internal keyboard rule to /etc/libinput/local-overrides.quirks unless already configured'
   log 'Set Zsh, Ghostty, Neovim, Nox Oscura, cursors and Omarchy plugins; validate Hyprland'
   log 'Install and select Brave Origin; register Proton Pass and Dimly; seed only a new profile'
   if $wallpaper; then log 'Select the verified Rubin Ascension loop bundled in Git with Omarchy (no download or render)'; fi
