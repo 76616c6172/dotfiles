@@ -88,9 +88,10 @@ if $check; then
   install_packages
   apply_links
   configure_git
-  log 'Build hypr-icons, install locked Pi dependencies, set up keyd and user services'
+  log 'Install locked Pi dependencies, set up keyd and user services'
   log 'Validate and add the keyd internal keyboard rule to /etc/libinput/local-overrides.quirks unless already configured'
-  log 'Set Zsh, Ghostty, Neovim, Nox Oscura, cursors and Omarchy plugins; validate Hyprland'
+  log 'Set Zsh, Ghostty, Neovim, Nox Oscura, cursors and Omarchy plugins including workspace app icons; validate Hyprland'
+  log 'Add hover controls and hold-Super peek to the stock bar; keep the clock centered on hover'
   log 'Install and select Brave Origin; register Proton Pass and Dimly; seed only a new profile'
   if $wallpaper; then log 'Select the verified Rubin Ascension loop bundled in Git with Omarchy (no download or render)'; fi
   log 'Preview complete. Nothing changed.'
@@ -107,7 +108,6 @@ if $restore; then
 fi
 install_packages
 keyd check "$root/system/etc-keyd/default.conf" "$root/system/etc-keyd/magic-keyboard.conf"
-build_hypr_icons
 install_pi_dependencies
 apply_links
 configure_git

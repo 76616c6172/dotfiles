@@ -24,7 +24,7 @@ setup=$fixture/setup
 vp=$fixture/bin/vulpix-private
 export PATH="$tmp/mock:$PATH" HOME="$tmp/source" OMARCHY_PATH="$tmp/stock" HYPRLAND_INSTANCE_SIGNATURE=fixture
 export TEST_LOG=$tmp/log
-for cmd in sudo systemctl omarchy omarchy-shell omarchy-pkg-add-curated gsettings hyprctl pacman keyd libinput go npm node ghostty uv awww owe; do
+for cmd in sudo systemctl omarchy omarchy-shell omarchy-pkg-add-curated gsettings hyprctl pacman keyd libinput npm node ghostty uv awww owe; do
   ln -s "$repo/tests/stub" "$tmp/mock/$cmd"
 done
 mkdir -p "$HOME/.config/omarchy" "$HOME/.ssh" "$HOME/.pi/agent" "$HOME/Documents"
@@ -62,8 +62,10 @@ grep -Fq 'Brave Origin' "$tmp/plan"
 grep -Fq 'no download or render' "$tmp/plan"
 grep -Fq 'libinput-tools' "$tmp/plan"
 grep -Fq '/etc/libinput/local-overrides.quirks' "$tmp/plan"
-if grep -Ei 'awww|chromium|omarchy-subtle-bg|touchpad|input group|deprecated/' "$tmp/plan" ||
-  grep -F 'omarchy-subtle-bg' "$fixture/dotfiles/hypr/autostart.lua"; then exit 1; fi
+grep -Fq 'nox.workspaces' "$tmp/plan"
+grep -Fq 'nox.bar' "$tmp/plan"
+if grep -Ei 'awww|chromium|omarchy-subtle-bg|hypr-icons|touchpad|input group|deprecated/' "$tmp/plan" ||
+  grep -E 'omarchy-subtle-bg|hypr-icons' "$fixture/dotfiles/hypr/autostart.lua"; then exit 1; fi
 for option in --invalid --touchpad={auto,on,off}; do
   if "$setup" --check "$option" &>/dev/null; then exit 1; fi
 done
@@ -99,6 +101,14 @@ mkdir -p "$HOME/.local/state/omarchy/current"
 ln -s "$HOME/$backgrounds/$mp4" "$HOME/.local/state/omarchy/current/background"
 "$setup" >"$tmp/first.log"
 grep -Fxq 'omarchy default browser brave-origin' "$TEST_LOG"
+workspace_plugin=$HOME/.config/omarchy/plugins/nox.workspaces
+[[ $workspace_plugin -ef $fixture/dotfiles/omarchy/plugins/nox.workspaces ]]
+jq -e '.omarchy.clonedFrom == "omarchy.workspaces"' "$workspace_plugin/manifest.json" >/dev/null
+grep -Fxq 'omarchy plugin enable nox.workspaces' "$TEST_LOG"
+grep -Fxq 'omarchy plugin enable nox.active-window --after nox.workspaces' "$TEST_LOG"
+[[ $HOME/.config/omarchy/plugins/nox.bar -ef $fixture/dotfiles/omarchy/plugins/nox.bar ]]
+jq -e '.bar.id == "nox.bar"' "$HOME/.config/omarchy/shell.json" >/dev/null
+grep -Fxq 'omarchy bar use nox.bar' "$TEST_LOG"
 ids=(ghmbeldphafepmbegfdlkpapadhbakde elkdfophogmfbiffkgjpomjajihklnmk)
 for id in "${ids[@]}"; do
   registration="$brave/External Extensions/$id.json"
@@ -145,6 +155,7 @@ printf '{"custom":true}' >"$brave/Default/Preferences"
 printf '{"changed":true}' >"$brave/Local State"
 printf '{"local":true}' >"$registration"
 "$setup" --skip-wallpaper >"$tmp/second.log"
+[[ $(grep -Fxc 'omarchy bar use nox.bar' "$TEST_LOG") == 1 ]]
 jq -e '. == {custom:true}' "$brave/Default/Preferences" >/dev/null
 jq -e '. == {changed:true}' "$brave/Local State" >/dev/null
 jq -e '. == {local:true}' "$registration" >/dev/null
@@ -165,16 +176,19 @@ mkdir -p "$review"
 printf '{}\n' >"$review/package.json"
 printf '{}\n' >"$review/package-lock.json"
 rm "$movie"
+# Re-running setup with a third-party bar preserves that selection.
+printf '%s\n' '{"bar":{"id":"other.bar"},"dock":{"visibility":"hidden"}}' >"$HOME/.config/omarchy/shell.json"
 env -u RESTIC_PASSWORD "$setup" --public &>"$tmp/public.log"
+jq -e '.bar.id == "other.bar"' "$HOME/.config/omarchy/shell.json" >/dev/null
 [[ $HOME/.pi/agent/extensions/pi-diff-review -ef $review ]]
 jq -e '.packages == ["other", "./extensions/pi-diff-review"]' "$HOME/.pi/agent/settings.json" >/dev/null
 # Neither setup mode may install the old guard, probe input devices or grant input access.
-for path in .local/bin/{hypr-touchpad-guard,omarchy-subtle-bg} .local/share/dotvulpix/bin/hypr-touchpad-guard \
-  .config/systemd/user/hypr-touchpad-guard.service .config/hypr-touchpad-guard .config/omarchy/plugins/nox.workspaces; do
+for path in .local/bin/{hypr-touchpad-guard,omarchy-subtle-bg,hypr-icons} .local/share/dotvulpix/bin/{hypr-touchpad-guard,hypr-icons} \
+  .config/systemd/user/hypr-touchpad-guard.service .config/hypr-touchpad-guard; do
   [[ ! -e $HOME/$path && ! -L $HOME/$path ]]
 done
 if grep -E 'hypr-touchpad-guard|usermod .*input|hyprctl .*devices|/deprecated/' "$TEST_LOG"; then exit 1; fi
-[[ -x $HOME/.local/share/dotvulpix/bin/hypr-icons ]]
+[[ $(grep -Fxc 'omarchy plugin enable nox.workspaces' "$TEST_LOG") == 1 ]]
 grep -Fxq 'systemctl --user enable dotvulpix-stay-awake-inhibit.service' "$TEST_LOG"
 if SIMULATE_ERROR=1 "$setup" --public --skip-wallpaper &>"$tmp/invalid.log"; then exit 1; fi
 grep -q 'Hyprland reported configuration errors' "$tmp/invalid.log"
@@ -223,6 +237,22 @@ rm "$HOME/Downloads/1440x900-25fps-112s-old.gif"
 env -i PATH="$PATH" HOME="$HOME" TEST_LOG="$TEST_LOG" "$fixture/install/wallpaper.sh"
 [[ $(grep -Fxc "omarchy theme bg set $HOME/$backgrounds/$gif" "$TEST_LOG") == 3 ]]
 [[ ! -e $HOME/.local/state/omarchy-subtle-bg ]]
+
+# Only migrate the grouped Nox layout; keep the clock fixed on subsequent runs.
+(
+  # shellcheck source=install/desktop.sh
+  source "$fixture/install/desktop.sh"
+  omarchy() { printf '%s\n' "$*"; }
+  bar=$tmp/bar.json
+  printf '%s\n' '{"bar":{"id":"nox.bar","layout":{"center":[{"id":"omarchy.clock","format":"HH:mm"}],
+    "centerEnd":[{"id":"omarchy.elsewhen"},{"id":"omarchy.weather"},{"id":"omarchy.system-update"}]}}}' >"$bar"
+  [[ -z $(center_bar_clock "$bar") ]]
+  jq '.bar.layout |= (.center += .centerEnd[:2] | .centerEnd = .centerEnd[2:])' "$bar" >"$tmp/grouped.json"
+  [[ $(center_bar_clock "$tmp/grouped.json") == $'bar move omarchy.elsewhen --section centerEnd --index 0\nbar move omarchy.weather --after omarchy.elsewhen' ]]
+  jq '.bar.layout.centerEnd += [{id:"custom.widget"}]' "$tmp/grouped.json" >"$tmp/custom.json"
+  jq '.bar.id = "other.bar"' "$tmp/grouped.json" >"$tmp/other.json"
+  [[ -z $(center_bar_clock "$tmp/custom.json") && -z $(center_bar_clock "$tmp/other.json") ]]
+)
 
 # Exercise the shared libinput file without reading or installing into the host's /etc.
 (

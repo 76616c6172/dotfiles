@@ -32,9 +32,8 @@ go build -o hypr-icons
 
 ## Installation
 
-`./setup` builds the Go helper into `~/.local/share/dotvulpix/bin` and links
-its wrapper into `~/.local/bin`. Omarchy starts it from `hypr/autostart.lua`.
-Don't overwrite the wrapper when rebuilding manually.
+Retired. Setup no longer builds or launches this workspace renamer. The
+[workspace widget](../../../dotfiles/omarchy/README.md) reads live windows directly.
 
 ## Configuration
 

@@ -25,24 +25,42 @@ configure_pi() {
 
 configure_plugins() {
   local plugins attempt id
+  local -a wanted=(nox.menu nox.workspaces nox.active-window nox.battery nox.bar)
   omarchy-shell shell rescanPlugins >/dev/null
   # Discovery is asynchronous, just like in `omarchy plugin clone`.
   for ((attempt = 0; attempt < 40; attempt++)); do
     plugins=$(omarchy plugin list --json)
-    if jq -e '(["nox.menu", "nox.active-window", "nox.battery"] - map(.id)) == []' <<<"$plugins" >/dev/null; then
+    if jq -e '($ARGS.positional - map(.id)) == []' --args "${wanted[@]}" <<<"$plugins" >/dev/null; then
       break
     fi
     sleep 0.05
   done
   ((attempt < 40)) || die 'Omarchy did not discover the custom plugins.'
-  for id in nox.menu nox.active-window nox.battery; do
+  for id in "${wanted[@]}"; do
     if jq -e --arg id "$id" 'any(.[]; .id == $id and .enabled)' <<<"$plugins" >/dev/null; then continue; fi
-    if [[ $id == nox.active-window ]]; then
-      omarchy plugin enable "$id" --after omarchy.workspaces
+    if [[ $id == nox.bar ]]; then
+      # Leave independently installed replacement bars alone.
+      if jq -e '(.bar.id // "omarchy.bar") == "omarchy.bar"' "$HOME/.config/omarchy/shell.json" >/dev/null; then
+        omarchy bar use "$id"
+      fi
+    elif [[ $id == nox.active-window ]]; then
+      omarchy plugin enable "$id" --after nox.workspaces
     else
       omarchy plugin enable "$id"
     fi
   done
+}
+
+center_bar_clock() {
+  # Undo only our old grouped layout. Stock Omarchy already anchors the
+  # clock alone, with hover controls extending to its right in centerEnd.
+  if jq -e '[.bar.layout.centerEnd[]?.id] as $end |
+      .bar.id == "nox.bar" and
+      [.bar.layout.center[]?.id] == ["omarchy.clock", "omarchy.elsewhen", "omarchy.weather"] and
+      ($end == [] or $end == ["omarchy.system-update"])' "$1" >/dev/null; then
+    omarchy bar move omarchy.elsewhen --section centerEnd --index 0
+    omarchy bar move omarchy.weather --after omarchy.elsewhen
+  fi
 }
 
 configure_desktop() {
@@ -56,6 +74,7 @@ configure_desktop() {
 
   # Let Omarchy handle clone/source replacement, keeping private widget settings.
   configure_plugins
+  center_bar_clock "$shell"
   if [[ $(jq -r '.dock.visibility' "$shell") != hidden ]]; then omarchy dock visibility hidden; fi
 
   hyprctl reload

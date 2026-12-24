@@ -54,7 +54,7 @@ bin/vulpix-private backup
 ## What setup owns
 
 - [`setup`](setup) is the Bash entry point. It checks sources and credentials and limits the backup environment to the private helper. No configuration-management runtime or extra collection is needed.
-- [`install/packages.sh`](install/packages.sh) uses Omarchy's package and terminal installers, including the `maplemono-nf-unhinted` and `nier-cursors-bin` AUR packages. It builds `hypr-icons` locally and installs locked Pi extension dependencies. The Neovim config bootstraps LazyVim on first launch.
+- [`install/packages.sh`](install/packages.sh) uses Omarchy's package and terminal installers, including the `maplemono-nf-unhinted` and `nier-cursors-bin` AUR packages. It installs locked Pi extension dependencies. The Neovim config bootstraps LazyVim on first launch.
 - [`install/files.sh`](install/files.sh) is the link manifest. It links individual commands, Pi resources and Hyprland Lua overrides, **not** whole `~/.local/bin`, `~/.pi` or `~/.config/hypr` directories. It leaves the stock `hyprland.lua` loader, per-monitor settings and unrelated files alone. A local `~/.gitconfig` includes the public defaults and `~/.gitconfig.local`.
 - [`install/system.sh`](install/system.sh) installs root-owned keyd, libinput, systemd and udev files, plus the user service for stay-awake inhibition and a crash notification override. Omarchy handles power-source changes itself.
 - [`install/browser.sh`](install/browser.sh) installs Brave Origin via Omarchy and selects it as the default. It registers the two Web Store extensions per user, without modifying Omarchy's flags or adding machine-wide browser policies.
@@ -69,6 +69,7 @@ Use `omarchy update` for the base system. After pulling changes, preview and run
 ```bash
 shellcheck -x setup install/wallpaper.sh tests/setup.sh tests/stub
 ./tests/setup.sh
+node --test tests/workspaces.test.cjs
 ```
 
 The test runs as a regular user with Bash, Git, GNU coreutils/tar, jq, Python 3.11+ and Restic. It uses a disposable checkout, a local encrypted repository and fake system, package, build and desktop commands. It exercises repeat installation, collisions, credential isolation, error handling and old snapshots. It is not a substitute for testing on stock Omarchy.

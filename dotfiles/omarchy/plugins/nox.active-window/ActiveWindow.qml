@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 BarWidget {
@@ -34,6 +35,7 @@ BarWidget {
     "vscodium": "VSCodium",
     "cursor": "Cursor",
     "jetbrains-idea": "IntelliJ IDEA",
+    "rexapp.exe": "Rex",
     "jetbrains-goland": "GoLand",
     "jetbrains-pycharm": "PyCharm",
     "nvim": "Neovim",
@@ -86,7 +88,7 @@ BarWidget {
   function displayName(appId) {
     var key = String(appId || "").trim().toLowerCase()
     if (!key) return ""
-    if (root.appNames[key]) return root.appNames[key]
+    if (Object.prototype.hasOwnProperty.call(root.appNames, key)) return root.appNames[key]
     if (key.indexOf("chrome-") === 0) return "Chrome"
     if (key.indexOf("brave-") === 0) return "Brave"
     return root.humanize(appId)
@@ -107,8 +109,19 @@ BarWidget {
   readonly property real leftGap: 7.5
 
   visible: appName !== "" && !vertical
-  implicitWidth: visible ? leftGap + Math.min(maxLabelWidth, labelText.implicitWidth) : 0
+  // Measure independently of the elided label's allocated width.
+  TextMetrics { id: sizeHint; text: root.appName; font: labelText.font }
+  implicitWidth: visible ? leftGap + Math.min(maxLabelWidth, Math.ceil(sizeHint.advanceWidth)) : 0
   implicitHeight: barSize
+  readonly property bool barHovered: barHover?.hovered ?? false
+
+  // Each monitor has its own bar window. Observe that strip without placing
+  // a mouse area over the other widgets or shifting them when the name fades.
+  HoverHandler {
+    id: barHover
+    parent: root.Window.window ? root.Window.window.contentItem : null
+    blocking: false
+  }
 
   Item {
     anchors.fill: parent
@@ -120,19 +133,24 @@ BarWidget {
       anchors.verticalCenter: parent.verticalCenter
       anchors.left: parent.left
       anchors.right: parent.right
+      textFormat: Text.PlainText
       text: root.appName
-      color: root.bar ? root.bar.barForeground : Color.foreground
+      color: root.bar ? root.bar.barForeground : Commons.Color.foreground
       font.family: "Maple Mono NF"
       font.pixelSize: 13
       font.weight: Font.Bold
       elide: Text.ElideRight
-      opacity: 0.5
+      opacity: root.barHovered ? 0.5 : 0
+      Behavior on opacity {
+        NumberAnimation { duration: Style.duration(root.barHovered ? 140 : 100); easing.type: Easing.OutCubic }
+      }
       renderType: Text.NativeRendering
     }
   }
 
   MouseArea {
     anchors.fill: parent
+    enabled: root.barHovered
     hoverEnabled: true
     acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
     cursorShape: Qt.PointingHandCursor

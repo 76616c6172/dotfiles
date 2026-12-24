@@ -3,7 +3,7 @@
 Paths here mirror the old checkout. Nothing under `deprecated/` is required by `setup`. Do not add this directory to `PATH` or link its contents into your home.
 
 - The [wallpaper gallery](index.html), [renderers](dotfiles/ANIMATED_BACKGROUNDS.md), tests and overlay helpers were superseded by [native MP4 playback](../dotfiles/ANIMATED_BACKGROUNDS.md). Generating new media is not part of setup.
-- The unused `nox.workspaces` clone has been replaced by stock `omarchy.workspaces`. If you opted into the clone, switch back with `omarchy plugin enable omarchy.workspaces` before updating.
+- The original workspace clone and `hypr-icons` Go renamer are historical. The [new workspace widget](../dotfiles/omarchy/README.md) uses the current Omarchy bar and live window model. No workspace renaming is needed.
 - `dotfiles/zsh/cloud.zsh` was a standalone profile, not used by the laptop or Pi extension deployment. The Neovim example returned an empty plugin list.
 
 ## Touchpad guard
@@ -36,15 +36,12 @@ The old installer added `input` only if you weren't already a member. It didn't 
 
 ## Other old links
 
-After updating, the old wallpaper command and optional workspace widget may be dangling links. From the repository root, remove only broken links that still point to this checkout:
+After updating, the old wallpaper and workspace commands may be dangling links. From the repository root, remove only broken links that still point to this checkout:
 
 ```bash
 (
-  for old in bin/omarchy-subtle-bg dotfiles/omarchy/plugins/nox.workspaces; do
-    case $old in
-      bin/*) link="$HOME/.local/$old" ;;
-      dotfiles/*) link="$HOME/.config/${old#dotfiles/}" ;;
-    esac
+  for old in bin/omarchy-subtle-bg bin/hypr-icons; do
+    link="$HOME/.local/$old"
     if [[ -L $link && ! -e $link && $(readlink -- "$link") == "$(pwd -P)/$old" ]]; then
       rm -- "$link"
     fi

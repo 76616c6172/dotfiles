@@ -8,26 +8,13 @@ BarWidget {
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
-  WidgetButton {
+  BarIconButton {
     id: button
     anchors.fill: parent
     bar: root.bar
-    text: "↖"
-    labelVisible: false
-    fontFamily: "Maple Mono NF"
-    fontSize: 13
-    horizontalMargin: 7.5
+    text: "\ue900"
+    fontFamily: "omarchy"
     tooltipText: "Omarchy Menu"
-
-    Text {
-      anchors.centerIn: parent
-      text: button.text
-      color: button.foreground
-      font.family: button.fontFamily
-      font.pixelSize: button.fontSize
-      font.weight: Font.Bold
-      renderType: Text.NativeRendering
-    }
 
     onPressed: function(button) {
       if (!root.bar) return

@@ -16,8 +16,17 @@ case "$cmd $*" in
   'omarchy default browser')
     if [[ -e $TEST_LOG.brave ]]; then echo brave-origin; else echo chrome; fi
     ;;
-  'omarchy plugin list --json') echo '[{"id":"nox.menu"},{"id":"nox.active-window"},{"id":"nox.battery"}]' ;;
-  'go build '*) touch "${@: -2:1}" ;;
+  'omarchy plugin list --json')
+    jq -nc --argjson enabled "$(test -e "$TEST_LOG.workspaces" && echo true || echo false)" \
+      '[{id:"nox.menu"},{id:"nox.workspaces",enabled:$enabled},{id:"nox.active-window"},{id:"nox.battery"},{id:"nox.bar"}]'
+    ;;
+  'omarchy plugin enable nox.workspaces') touch "$TEST_LOG.workspaces" ;;
+  'omarchy plugin enable nox.active-window --after nox.workspaces') [[ -e $TEST_LOG.workspaces ]] || exit 1 ;;
+  'omarchy bar use nox.bar')
+    shell=$HOME/.config/omarchy/shell.json
+    jq '.bar.id = "nox.bar"' "$shell" >"$shell.tmp"
+    mv "$shell.tmp" "$shell"
+    ;;
   'npm ci '*) mkdir -p node_modules ;;
 esac
 printf '%s %s\n' "$cmd" "$*" >>"${TEST_LOG:?}"

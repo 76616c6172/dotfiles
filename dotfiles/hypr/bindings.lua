@@ -28,6 +28,15 @@
 -- o.bind("SUPER + H", nil, "voxtype record toggle")
 -- o.bind("SUPER + PERIOD", nil, "omarchy-shell shell toggle omarchy.emojis")
 
+-- Standard XKB codes for left/right Super after keyd. Hyprland treats the
+-- names as mutually exclusive modifiers; the codes get independent releases
+-- even if both are down. Pass through Super+Shift+Space and other chords.
+for side, key in pairs({ left = "code:133", right = "code:134" }) do
+  o.bind(key, nil, hl.dsp.global("nox:bar-" .. side), {
+    non_consuming = true, ignore_mods = true, transparent = true, submap_universal = true,
+  })
+end
+
 -- Notes on Omarchy's scratchpad; retain SUPER+S as an alias.
 -- SUPER+S was the stock scratchpad toggle; grave was unbound.
 hl.unbind("SUPER + S")

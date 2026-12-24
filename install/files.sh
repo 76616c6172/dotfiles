@@ -12,7 +12,7 @@ has_diff_review() {
 }
 collect_links() {
   local name
-  for name in dotvulpix-{crash-watch,scratchpad,stay-awake-inhibit} hypr-icons \
+  for name in dotvulpix-{crash-watch,scratchpad,stay-awake-inhibit} \
     omarchy-launch-{floating-terminal-with-presentation,or-focus-tui,tui} \
     pi-cloud vulpix-private; do
     link "bin/$name" ".local/bin/$name"
@@ -31,7 +31,7 @@ collect_links() {
   for name in alacritty/alacritty.toml fontconfig/fonts.conf foot/foot.ini ghostty/{config,small-tabs.css} \
     gtk-{3,4}.0/settings.ini nvim superfile zed/{settings.json,keymap.json,themes} \
     hypr/{autostart,bindings,input,looknfeel}.lua \
-    omarchy/plugins/nox.{active-window,battery,menu}; do
+    omarchy/plugins/nox.{active-window,bar,battery,menu,workspaces}; do
     link "dotfiles/$name" ".config/$name"
   done
 
@@ -57,7 +57,8 @@ validate_sources() {
     "$root"/dotfiles/{zsh/powerlevel10k/powerlevel10k.zsh-theme,pi/settings.defaults.json} \
     "$root"/dotfiles/brave-origin/defaults.json \
     "$root"/dotfiles/pi/agent/extensions/pi-changes/package-lock.json \
-    "$root/packages/hypr-icons-go/main.go" \
+    "$root"/dotfiles/omarchy/plugins/nox.bar/{manifest.json,NoxBar.qml} \
+    "$root"/dotfiles/omarchy/plugins/nox.workspaces/{manifest.json,Workspaces.qml,Apps.js} \
     "$root"/system/etc-keyd/{default,magic-keyboard}.conf \
     "$root/system/etc-libinput/local-overrides.quirks" \
     "$root"/system/etc-systemd/system/dotvulpix-keyd-reload.service \

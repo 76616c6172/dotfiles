@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 install_packages() {
   local pkg
-  local -a packages=(go foot inter-font keychain restic keyd libinput-tools uv zsh
+  local -a packages=(foot inter-font keychain restic keyd libinput-tools uv zsh
     tmux wtype fzf fd zoxide jq eza bat inotify-tools neovim nodejs npm tobi-try)
   local -a aur=(maplemono-nf-unhinted nier-cursors-bin)
   if $wallpaper; then packages+=(owe); fi
@@ -22,15 +22,6 @@ install_packages() {
   for pkg in "${aur[@]}"; do
     if ! pacman -Q "$pkg" &>/dev/null; then omarchy pkg aur add "$pkg"; fi
   done
-}
-
-build_hypr_icons() {
-  local target=$HOME/.local/share/dotvulpix/bin/hypr-icons
-  log 'Building hypr-icons'
-  CGO_ENABLED=0 go build -C "$root/packages/hypr-icons-go" -buildvcs=false -trimpath -ldflags='-s -w' -o "$work/hypr-icons" .
-  if [[ ! -x $target ]] || ! cmp -s "$work/hypr-icons" "$target"; then
-    install -Dm755 "$work/hypr-icons" "$target"
-  fi
 }
 
 install_pi_dependencies() {

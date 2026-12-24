@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "nox.bar",
+  "name": "Nox bar",
+  "version": "1.0.0",
+  "author": "nox",
+  "description": "Omarchy bar with hover controls and a hold-Super overlay",
+  "kinds": ["bar"],
+  "entryPoints": { "bar": "NoxBar.qml" },
+  "omarchy": { "clonedFrom": "omarchy.bar" }
+}
